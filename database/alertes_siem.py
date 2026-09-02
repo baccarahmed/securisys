@@ -32,6 +32,7 @@ USAGE :
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import sys
 
@@ -154,6 +155,33 @@ def purger_journal(cfg: dict, type_evenement: str | None = None) -> int:
     return nb
 
 
+def _empreinte(precedent: str, horodatage, description: str, gravite: int,
+               utilisateur_id, type_evenement: str) -> str:
+    """
+    (Pure) Empreinte SHA-256 d'un événement CHAÎNÉ au précédent.
+
+    Immuabilité : chaque ligne du journal porte un hash_sha256 =
+    SHA256(précédent || horodatage || type || utilisateur || gravite ||
+    description). Toute modification rétroactive (même d'une seule ligne)
+    invalide TOUS les hash suivants → l'auditeur (observateur) peut
+    détecter une altération après coup.
+    """
+    bloc = "|".join([
+        precedent,
+        horodatage.isoformat(),
+        type_evenement,
+        str(utilisateur_id or ""),
+        str(gravite),
+        description,
+    ])
+    return hashlib.sha256(bloc.encode("utf-8")).hexdigest()
+
+
+# Chaîne de tête : constante arbitraire qui ancre la première ligne.
+PREMIER_PRECEDENT = ("Securisys-Demo:ancre:debut:2026"
+                     ":ne-pas-modifier-les-horodatages")
+
+
 def inserer_alertes(chemin: str, cfg: dict, role: str = "app_editeur",
                     mot_de_passe: str = "mdp_editeur_demo") -> int:
     """
@@ -172,7 +200,9 @@ def inserer_alertes(chemin: str, cfg: dict, role: str = "app_editeur",
             # Une seconde par alerte (RLS) : résolution souple de l'id.
             sql = ("INSERT INTO security_events "
                    "(horodatage, type_evenement, utilisateur_id, "
-                   "description, gravite) VALUES (%s, %s, %s, %s, %s)")
+                   "description, gravite, hash_sha256) "
+                   "VALUES (%s, %s, %s, %s, %s, %s)")
+            precedent = PREMIER_PRECEDENT
             for i, _ in enumerate(alertes.iterrows()):
                 ligne = alertes.iloc[i]
                 utilisateur_id = None
@@ -187,14 +217,19 @@ def inserer_alertes(chemin: str, cfg: dict, role: str = "app_editeur",
                 _poser_contexte(cur, utilisateur_id, departement)
                 description = ("[Détection SOC] "
                                + str(ligne.get("justification", "")))
-                cur.execute(sql, (ligne["horodatage"].to_pydatetime(),
-                                  TYPE_EVENEMENT, utilisateur_id,
-                                  description[:4000], gravite(alertes, i)))
+                horodatage = ligne["horodatage"].to_pydatetime()
+                empreinte = _empreinte(precedent, horodatage, description,
+                                       gravite(alertes, i), utilisateur_id,
+                                       TYPE_EVENEMENT)
+                cur.execute(sql, (horodatage, TYPE_EVENEMENT,
+                                  utilisateur_id, description[:4000],
+                                  gravite(alertes, i), empreinte))
+                precedent = empreinte
             nb = len(alertes)
     finally:
         conn.close()
     print(f"Journal alimenté : {nb} événements '{TYPE_EVENEMENT}' insérés "
-          f"(rôle '{role}').")
+          f"(rôle '{role}', chaîne de hachage immuable).")
     return nb
 
 
@@ -229,6 +264,43 @@ def verifier_siem(cfg: dict) -> None:
     assert vue_editeur == 0, "RLS : l'écrivain ne doit jamais relire"
 
 
+def verifier_hachage(cfg: dict, type_evenement: str = TYPE_EVENEMENT,
+                     silencieux: bool = False) -> bool:
+    """
+    Rejoue la chaîne de hachage immuable côté observateur et signale
+    toute altération détectée après coup. Retourne True si intègre.
+    """
+    conn = _connexion("app_observateur", "mdp_observateur_demo", cfg)
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT horodatage, type_evenement, utilisateur_id, "
+                "       description, gravite, hash_sha256, id "
+                "FROM security_events WHERE type_evenement = %s "
+                "ORDER BY horodatage, id", [type_evenement])
+            lignes = cur.fetchall()
+    finally:
+        conn.close()
+
+    precedent = PREMIER_PRECEDENT
+    ruputs: list[int] = []
+    for l in lignes:
+        (horodatage, typ, uid, description, gravite, stocke, identifiant) = l
+        recalcul = _empreinte(precedent, horodatage, description, gravite,
+                              uid, typ or type_evenement)
+        if not stocke or stocke != recalcul:
+            ruputs.append(identifiant)
+        precedent = stocke or recalcul   # chaîne continue côté observateur
+    if not silencieux:
+        if ruputs:
+            print(f"[Intégrité] RUPTURES de chaîne détectées : "
+                  f"{len(ruputs)} (ids {ruputs[:5]}…) — journal ALTÉRÉ.")
+        else:
+            print(f"[Intégrité] {len(lignes)} événements vérifiés, chaîne "
+                  "de hachage INTÈGRE.")
+    return not ruputs
+
+
 def main() -> None:
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -240,6 +312,10 @@ def main() -> None:
     try:
         if args.verifier:
             verifier_siem(cfg)
+        elif args.verifier_hachage:
+            if not verifier_hachage(cfg):
+                raise SystemExit("ALTÉRATION du journal détectée (échec "
+                                 "de la vérification d'intégrité).")
         elif args.purge:
             purger_journal(cfg, None if args.purge_tout else TYPE_EVENEMENT)
         else:
@@ -256,6 +332,8 @@ def _parser() -> argparse.Namespace:
                    help="Rapport de détection (défaut : data/anomalies_detectees.csv).")
     p.add_argument("--verifier", action="store_true",
                    help="Mode contrôle : relecture observateur vs éditeur.")
+    p.add_argument("--verifier-hachage", action="store_true",
+                   help="Vérifie l'intégrité de la chaîne de hachage immuable.")
     p.add_argument("--purge", action="store_true",
                    help="Purge le journal (ALERTE_ANOMALIE par défaut) — admin only.")
     p.add_argument("--purge-tout", action="store_true",

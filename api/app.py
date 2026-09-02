@@ -226,6 +226,22 @@ def journal(
     return df.to_dict(orient="records")
 
 
+@app.get("/api/integrite", tags=["SIEM"])
+def integrite():
+    """
+    Vérifie l'intégrité de la chaîne de hachage immuable du journal
+    (les ALERTE_ANOMALIE). Retourne un booléen + le détail.
+    """
+    from alertes_siem import verifier_hachage
+    cfg = _cfg()
+    try:
+        ok = verifier_hachage(cfg, silencieux=True)
+    except Exception as exc:
+        raise HTTPException(status_code=503,
+                            detail=f"Base injoignable : {exc}")
+    return {"integrite": ok}
+
+
 @app.get("/api/comptes", response_model=list[Compte], tags=["SIEM"])
 def comptes():
     """

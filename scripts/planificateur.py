@@ -83,6 +83,8 @@ def commandes_cycle(seed_jour: int) -> list[tuple[str, list[str]]]:
          [os.path.join(b, "alertes_siem.py")]),
         ("6. Journal SIEM : relecture observateur (contrôle)",
          [os.path.join(b, "alertes_siem.py"), "--verifier"]),
+        ("6b. Journal SIEM : intégrité de la chaîne de hachage",
+         [os.path.join(b, "alertes_siem.py"), "--verifier-hachage"]),
         ("7. Rapport d'audit quotidien",
          [os.path.join(r, "generer_rapport.py"), "--sortie",
           os.path.join(RACINE, "docs", "rapport_audit_2026.md")]),

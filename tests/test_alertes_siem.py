@@ -9,7 +9,8 @@ import os
 
 import pandas as pd
 
-from alertes_siem import GRAVITE_MOTIF, charger_alertes, gravite
+from alertes_siem import (GRAVITE_MOTIF, PREMIER_PRECEDENT, _empreinte,
+                          charger_alertes, gravite)
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAPPORT = os.path.join(RACINE, "ai_modules", "anomaly_detection", "data",
@@ -62,3 +63,36 @@ def test_pose_contexte_convertit_l_id_entier_en_texte():
     assert requetes[1][1] == ["FINANCES"]
     _poser_contexte(FakeCur(), utilisateur_id=None, departement=None)
     assert requetes[-2][1] == [""]
+
+
+def test_empreinte_deterministe():
+    import datetime as dt
+    d = dt.datetime(2026, 4, 1, 10, 0, tzinfo=dt.timezone.utc)
+    h1 = _empreinte(PREMIER_PRECEDENT, d, "desc", 3, 7, "ALERTE_ANOMALIE")
+    h2 = _empreinte(PREMIER_PRECEDENT, d, "desc", 3, 7, "ALERTE_ANOMALIE")
+    assert h1 == h2
+    assert len(h1) == 64   # SHA-256 hexadécimal
+
+
+def test_empreinte_change_si_altere():
+    import datetime as dt
+    d = dt.datetime(2026, 4, 1, 10, 0, tzinfo=dt.timezone.utc)
+    h_orig = _empreinte(PREMIER_PRECEDENT, d, "desc originale", 3, 7,
+                        "ALERTE_ANOMALIE")
+    h_modif = _empreinte(PREMIER_PRECEDENT, d, "desc ALTERÉE", 3, 7,
+                         "ALERTE_ANOMALIE")
+    assert h_orig != h_modif
+
+
+def test_empreinte_chaine_present_precedent():
+    import datetime as dt
+    d = dt.datetime(2026, 4, 1, 10, 0, tzinfo=dt.timezone.utc)
+    h1 = _empreinte(PREMIER_PRECEDENT, d, "a", 1, None, "ALERTE_ANOMALIE")
+    h2 = _empreinte(h1, d, "b", 2, 3, "ALERTE_ANOMALIE")
+    h3 = _empreinte(h2, d, "c", 4, 5, "ALERTE_ANOMALIE")
+    # Chaque hash dépend de TOUT le passé : les trois sont distincts
+    assert len({h1, h2, h3}) == 3
+    # Modifier l'antécédent invalide la suite
+    h2_pirate = _empreinte(PREMIER_PRECEDENT, d, "b", 2, 3,
+                           "ALERTE_ANOMALIE")
+    assert h2_pirate != h2
