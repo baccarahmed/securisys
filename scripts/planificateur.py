@@ -10,11 +10,15 @@ Différence d'avec « rejouer_demo.py » : ici on N'ENTRAÎNE RIEN. Les
 modèles (Isolation Forest + playbook, TF-IDF/logit) ont déjà été appris
 par la démo ; ce script ré-exécute chaque jour le parcours d'INFÉRENCE
 d'un SOC qui veille sur le trafic qui vient d'arriver :
-
-  1. lot frais inédit  → detect_anomalies.py --seed <jour de l'année>
-  2. corpus du jour    → simulate_emails.py + predict.py
-  3. journal RLS       → alertes_siem.py (insert) puis --verifier
+   
+  1. lot frais inédit   → detect_anomalies.py --seed <jour de l'année>
+  2. corpus du jour     → simulate_emails.py + predict.py
+  3. journal RLS        → purge des alertes précédentes (idempotence) puis
+                         alertes_siem.py (insert) et --verifier
   4. rapport d'audit   → generer_rapport.py
+
+La PURGE (étape 3, admin) garantit l'idempotence : chaque cycle repart
+d'un journal vide des alertes SOC → pas de doublons si le cycle est relancé.
 
 Chaque étape est journalisée dans logs/cycle_<date>.log (on ne garde que
 les N plus récents) et le code de sortie est propagé : un échec fait
@@ -73,11 +77,13 @@ def commandes_cycle(seed_jour: int) -> list[tuple[str, list[str]]]:
          [os.path.join(c, "predict.py"), "--csv",
           os.path.join(e, "data", "emails_2026.csv"),
           "--sortie", os.path.join(e, "data", "verdicts.csv")]),
-        ("4. Journal SIEM : écriture des alertes (append-only RLS)",
+        ("4. Journal SIEM : purge des alertes précédentes (idempotence)",
+         [os.path.join(b, "alertes_siem.py"), "--purge"]),
+        ("5. Journal SIEM : écriture des alertes (append-only RLS)",
          [os.path.join(b, "alertes_siem.py")]),
-        ("5. Journal SIEM : relecture observateur (contrôle)",
+        ("6. Journal SIEM : relecture observateur (contrôle)",
          [os.path.join(b, "alertes_siem.py"), "--verifier"]),
-        ("6. Rapport d'audit quotidien",
+        ("7. Rapport d'audit quotidien",
          [os.path.join(r, "generer_rapport.py"), "--sortie",
           os.path.join(RACINE, "docs", "rapport_audit_2026.md")]),
     ]

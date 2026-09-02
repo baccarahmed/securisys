@@ -127,6 +127,33 @@ def gravite(alertes: pd.DataFrame, index: int) -> int:
     return min(niveau, GRAVITE_MAX)
 
 
+def purger_journal(cfg: dict, type_evenement: str | None = None) -> int:
+    """
+    Purge les événements du journal (admin only).
+    Utilisé par le planificateur pour garantir l'idempotence : chaque cycle
+    commence avec un journal nettoyé des alertes précédentes.
+
+    Par défaut ne purge que ALERTE_ANOMALIE (les données seed sont
+    préservées). Passer type_evenement=None pour tout purger.
+
+    :return: nombre de lignes supprimées.
+    """
+    conn = _connexion("app_admin", "mdp_admin_demo", cfg)
+    try:
+        with conn, conn.cursor() as cur:
+            if type_evenement:
+                cur.execute("DELETE FROM security_events "
+                            "WHERE type_evenement = %s", [type_evenement])
+            else:
+                cur.execute("DELETE FROM security_events")
+            nb = cur.rowcount
+    finally:
+        conn.close()
+    label = type_evenement or "* (tout)"
+    print(f"[Purge] {nb} événements supprimés (filtre : {label}).")
+    return nb
+
+
 def inserer_alertes(chemin: str, cfg: dict, role: str = "app_editeur",
                     mot_de_passe: str = "mdp_editeur_demo") -> int:
     """
@@ -213,6 +240,8 @@ def main() -> None:
     try:
         if args.verifier:
             verifier_siem(cfg)
+        elif args.purge:
+            purger_journal(cfg, None if args.purge_tout else TYPE_EVENEMENT)
         else:
             inserer_alertes(args.donnees, cfg)
     except psycopg2.OperationalError as exc:
@@ -227,6 +256,10 @@ def _parser() -> argparse.Namespace:
                    help="Rapport de détection (défaut : data/anomalies_detectees.csv).")
     p.add_argument("--verifier", action="store_true",
                    help="Mode contrôle : relecture observateur vs éditeur.")
+    p.add_argument("--purge", action="store_true",
+                   help="Purge le journal (ALERTE_ANOMALIE par défaut) — admin only.")
+    p.add_argument("--purge-tout", action="store_true",
+                   help="Avec --purge : efface TOUTES les lignes du journal.")
     return p.parse_args()
 
 
