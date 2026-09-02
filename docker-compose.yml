@@ -1,0 +1,76 @@
+# =====================================================================
+# docker-compose.yml — Plateforme de sécurisation d'entreprise (Prototype)
+# ---------------------------------------------------------------------
+# Lance la base PostgreSQL du prototype avec un INIT AUTOMATIQUE :
+#   1. database/schema.sql            (création des tables)
+#   2. database/access_control.sql    (rôles + politiques RLS)
+# via le script docker/initdb/00-init.sh (ordre explicite).
+#
+# Démarrage :   docker compose up -d db
+# Journal :     docker compose logs -f db
+# Arrêt :       docker compose down          (conserve le volume de données)
+# Nettoyage :   docker compose down -v       (supprime les données)
+#
+# NB : le port 55432 est volontairement éloigné des ports 5432/5433
+# déjà utilisés par une instance PostgreSQL locale de la machine.
+# =====================================================================
+
+services:
+  db:
+    build:
+      context: ./docker
+      dockerfile: db/Dockerfile
+    container_name: securisys_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres          # identifiants de DÉMONSTRATION
+      POSTGRES_DB: securisys_demo
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_ca_file=/etc/postgresql/tls/ca.crt
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ ! -f /etc/postgresql/tls/server.key ] || [ ! -f /etc/postgresql/tls/server.crt ]; then
+          echo "PKI de démonstration absente dans ./docker/tls." >&2
+          echo "Générez-la d'abord sur l'hôte :  bash docker/gen_certs.sh" >&2
+          exit 1
+        fi
+        chown postgres:postgres /etc/postgresql/tls 2>/dev/null || true
+        chmod 600 /etc/postgresql/tls/server.key 2>/dev/null || true
+        exec docker-entrypoint.sh postgres \
+          -c ssl=on \
+          -c ssl_cert_file=/etc/postgresql/tls/server.crt \
+          -c ssl_key_file=/etc/postgresql/tls/server.key \
+          -c ssl_ca_file=/etc/postgresql/tls/ca.crt \
+          -c ssl_min_protocol_version=TLSv1.2
+    ports:
+      - "55432:5432"
+    volumes:
+      - ./database:/db-scripts:ro                                     # scripts SQL (lecture seule)
+      - ./docker/tls:/etc/postgresql/tls:ro                          # mini-PKI de démo (jamais versionnée)
+      - ./docker/initdb/00-init.sh:/docker-entrypoint-initdb.d/00-init.sh:ro
+      - db_data:/var/lib/postgresql/data                              # persistance des données
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d securisys_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  # Pré-requis TLS : générer d'abord la mini-PKI de démonstration, sinon
+  # postgres refuse de démarrer :
+  #     bash docker/gen_certs.sh
+  # (Les clés privées restent locales à ./docker/tls et sont git-ignorées.)
+
+volumes:
+  db_data:

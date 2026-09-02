@@ -1,0 +1,45 @@
+# =====================================================================
+# .gitignore — Prototype de sécurisation
+# ---------------------------------------------------------------------
+# Fichiers en rapport avec un secret, des données générées ou des
+# caches Python ne doivent pas être versionnés.
+# =====================================================================
+
+# Secrets & données sensibles de démonstration
+auth/.admin_totp.secret
+*.env
+.env.local
+
+# Clés privées / certificats de la PKI de démo — à ne JAMAIS versionner
+docker/tls/*.key
+docker/tls/*.srl
+docker/tls/*.csr
+docker/tls/extensions.cnf
+*.key
+*.pem
+*.srl
+*.csr
+
+# Caches Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Artefacts de modèles (générés en Phase 2)
+*.pkl
+*.joblib
+
+# Rapports et données générés
+*.csv
+logs/
+
+# Base de données locale (surcharge de config / secrets applicatifs)
+.env
+*.override.yml
+
+# Environnements / éditeurs
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,30 @@
+# =====================================================================
+# requirements.txt — Plateforme de sécurisation d'entreprise
+# ---------------------------------------------------------------------
+# Fichier évolutif en fonction des phases.
+#    Phase 1 : connexion PostgreSQL
+#    Phase 2 : IA (pandas, scikit-learn, pyod)
+#    Phase 3 : MFA TOTP (pyotp) + dashboard (streamlit)
+#
+# Installation :  pip install -r requirements.txt
+# =====================================================================
+
+# --- Phase 1 — Base de données ---
+psycopg2-binary>=2.9
+
+# --- Phase 1 — Authentification (étape 4 : MFA TOTP) ---
+pyotp>=2.0
+qrcode>=7.0
+
+# --- Phase 2 — Détection d'anomalies & anti-phishing ---
+pandas>=2.2
+scikit-learn>=1.3
+pyod>=1.1
+
+# --- Phase 3 — Dashboard & rapport d'audit ---
+streamlit>=1.30
+# options — « --moteur llm/auto » du rapport d'audit (Ollama) :
+# requests>=2.31
+
+# --- Vérification (Phase 3, piste CI) ---
+pytest>=8

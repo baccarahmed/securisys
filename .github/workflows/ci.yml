@@ -1,0 +1,69 @@
+# =====================================================================
+# CI — Securisys-Demo : qualités + intégration continue
+# ---------------------------------------------------------------------
+# Trois niveaux, du plus rapide au plus complet :
+#   1. qualite      (Linux + Windows) : pytest puis rejeu sans base ;
+#   2. integration  (Linux, Docker)   : rejeu complet AVEC PostgreSQL,
+#      contrôle SIEM + lecture par l'observateur ;
+#   3. planifie     (Linux)           : un cycle « quotidien » de plus
+#      (pur inférence, journalisé) — prouve le socle de la piste n°2.
+# =====================================================================
+
+name: CI Securisys-Demo
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  qualite:
+    name: Qualité (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Dépendances
+        run: pip install -r requirements.txt
+      - name: Suite de non-régression pytest
+        run: python -m pytest
+      - name: Rejeu complet de la démo (sans base)
+        run: python scripts/rejouer_demo.py
+
+  integration:
+    name: Intégration (PostgreSQL + RLS)
+    runs-on: ubuntu-latest
+    needs: qualite
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Dépendances
+        run: pip install -r requirements.txt
+      - name: Base PostgreSQL (conteneur de la démo)
+        run: docker compose up -d --wait
+      - name: Rejeu complet AVEC base (seed + journal RLS + contrôle)
+        run: python scripts/rejouer_demo.py --avec-bd
+      - name: Lecture SIEM par l'observateur (moindre privilège)
+        run: python database/lecture_siem.py --comptes
+
+  planifie:
+    name: Cycle quotidien (inférence seule)
+    runs-on: ubuntu-latest
+    needs: integration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Dépendances
+        run: pip install -r requirements.txt
+      - name: Rejouer un cycle planifiée (seed fixe, journalisé)
+        run: python scripts/planificateur.py --seed 243

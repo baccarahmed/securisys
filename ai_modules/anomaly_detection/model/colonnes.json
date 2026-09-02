@@ -1,0 +1,69 @@
+{
+  "colonnes": [
+    "heure",
+    "est_weekend",
+    "dans_horaires",
+    "volume_log",
+    "octets_log",
+    "nb_tentatives_log",
+    "ip_externe",
+    "sensibilite_table",
+    "action_CONNEXION",
+    "action_DUMP",
+    "action_EXPORT",
+    "action_INSERT",
+    "action_SELECT",
+    "action_UPDATE",
+    "table_-",
+    "table_documents_secrets",
+    "table_financial_transactions",
+    "table_security_events",
+    "table_sensitive_documents",
+    "table_users"
+  ],
+  "action": [
+    "CONNEXION",
+    "DUMP",
+    "EXPORT",
+    "INSERT",
+    "SELECT",
+    "UPDATE"
+  ],
+  "table": [
+    "-",
+    "documents_secrets",
+    "financial_transactions",
+    "security_events",
+    "sensitive_documents",
+    "users"
+  ],
+  "seuil_isolation_forest": 0.010050251256281407,
+  "regles_siem": {
+    "med_volume_par_action": {
+      "CONNEXION": 0.0,
+      "EXPORT": 6.558197802812269,
+      "INSERT": 2.772588722239781,
+      "SELECT": 3.332204510175204,
+      "UPDATE": 2.5649493574615367
+    },
+    "mad_volume_par_action": {
+      "CONNEXION": 0.05,
+      "EXPORT": 1.2977343969063453,
+      "INSERT": 0.36290549368936853,
+      "SELECT": 1.1349799328389842,
+      "UPDATE": 0.613104472886409
+    },
+    "seuil_z_volume": 5.0,
+    "seuil_tentatives": 5,
+    "actions_reference": [
+      "CONNEXION",
+      "EXPORT",
+      "INSERT",
+      "SELECT",
+      "UPDATE"
+    ],
+    "catalogues_sensibles": [
+      "documents_secrets"
+    ]
+  }
+}
