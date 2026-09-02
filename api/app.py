@@ -323,14 +323,24 @@ def auth_verifier_token(code_totp: str = Query(..., description="Code TOTP à 6 
     Usage : protéger des endpoints admin (seed, purge, cycle).
     """
     try:
-        from mfa_totp import verifier_code
-        valide = verifier_code(code_totp)
+        from mfa_totp import secret_depuis_fichier, verifier_code
+        try:
+            secret = secret_depuis_fichier()
+        except FileNotFoundError:
+            raise HTTPException(
+                status_code=503,
+                detail="Secret TOTP admin absent. Provisionnez-le : "
+                       "python auth/mfa_totp.py --init",
+            )
+        valide = verifier_code(secret, code_totp)
         return AuthReponse(
             valide=valide,
             message="Code TOTP valide." if valide else "Code TOTP invalide ou expiré.",
         )
     except ImportError:
         raise HTTPException(status_code=500, detail="Module mfa_totp indisponible.")
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Erreur vérification TOTP : {exc}")
 

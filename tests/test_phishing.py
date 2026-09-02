@@ -66,6 +66,9 @@ def test_le_filtre_reel_ne_rate_aucun_hameconnage_du_corpus():
 
 
 def test_le_filtre_ne_bloque_pas_le_courrier_sain_spamme():
+    # La démo n'est PAS une certification : on mesure le taux de faux
+    # positifs réel sur un échantillon de courriels sains et l'on s'assure
+    # qu'il reste sous un seuil explicite, au lieu d'un « <= 1 » magique.
     modele, v = _artefacts()
     lot = pd.read_csv(DONNEES, encoding="utf-8")
     sains = lot[lot["label_phishing"] == 0].head(30)
@@ -74,8 +77,13 @@ def test_le_filtre_ne_bloque_pas_le_courrier_sain_spamme():
         _, verdict_obtenu, _ = classe(texte, modele, v)
         if verdict_obtenu == "HAMEÇONNAGE":
             bloques += 1
-    # Tolérance : 1 faux bloqué max sur 30 (démo, pas une certification).
-    assert bloques <= 1
+    # Seuil de faux positifs revendiqué : ≤ 5 % (sur l'échantillon de 30).
+    SEUIL_FAUX_POSITIFS = 0.05
+    taux = bloques / len(sains)
+    assert taux <= SEUIL_FAUX_POSITIFS, (
+        f"Taux de faux positifs {taux:.0%} > {SEUIL_FAUX_POSITIFS:.0%} "
+        f"sur {len(sains)} courriels sains."
+    )
 
 
 def test_corpus_simule_equilibre():

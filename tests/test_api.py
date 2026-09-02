@@ -66,3 +66,26 @@ def test_alertes_sans_base_retourne_503():
 def test_docs_openapi_disponible():
     r = client.get("/docs")
     assert r.status_code == 200
+
+
+def test_auth_verify_code_correct():
+    # Le code TOTP courant doit être accepté (secret admin provisionné).
+    pytest.importorskip("pyotp")
+    import pyotp
+    from mfa_totp import secret_depuis_fichier
+    try:
+        secret = secret_depuis_fichier()
+    except FileNotFoundError:
+        pytest.skip("Secret TOTP admin non provisionné")
+    code = pyotp.TOTP(secret).now()
+    r = client.post(f"/api/auth/verify?code_totp={code}")
+    assert r.status_code == 200
+    assert r.json()["valide"] is True
+
+
+def test_auth_verify_mauvais_code():
+    r = client.post("/api/auth/verify?code_totp=000000")
+    # Soit 200/valide=False, soit 503 si aucun secret provisionné.
+    assert r.status_code in (200, 503)
+    if r.status_code == 200:
+        assert r.json()["valide"] is False
