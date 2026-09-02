@@ -140,28 +140,28 @@ def main() -> None:
     # ------------------------------------------------------------------
     # 2. Chiffres clés supra (3 rangées de métriques)
     # ------------------------------------------------------------------
+    from mesures import (nb_alertes_lot, nb_attaques_reelles,
+                         nb_hameconnages_detectes, nb_isolations,
+                         nb_playbook, rappel)
     col_kpi = st.columns(6)
     if lot is not None:
-        nb_alertes = int((lot["alerte_ensemble"] == 1).sum())
+        nb_alertes = nb_alertes_lot(lot)
         nb_lot = len(lot)
         nb_reelles = int(lot["est_anomalie"].sum()) if "est_anomalie" in lot else 0
         col_kpi[0].metric("Alertes (lot frais)", f"{nb_alertes}"
                           + (f" / {nb_reelles} réelles" if nb_reelles else ""))
-        isol = int(lot["detection_isolation_forest"].sum())
+        isol = nb_isolations(lot)
         col_kpi[1].metric("dont Isolation Forest", isol)
-        col_kpi[2].metric("dont Playbook SIEM",
-                          int((lot[["motif_volume_extreme", "motif_tentatives_multiples",
-                                    "motif_ip_externe", "motif_catalogue_sensible",
-                                    "motif_action_inattendue"]].any(axis=1)).sum()))
+        col_kpi[2].metric("dont Playbook SIEM", nb_playbook(lot))
     else:
         col_kpi[0].metric("Alertes (lot frais)", "—")
     if verdicts is not None:
-        nb_hame = int((verdicts["verdict"] == "HAMEÇONNAGE").sum())
+        nb_hame = nb_hameconnages_detectes(verdicts)
         col_kpi[3].metric("Hameçonnages bloqués", nb_hame)
         if "label_phishing" in verdicts:
-            reels = int((verdicts["label_phishing"] == 1).sum())
+            reels = nb_attaques_reelles(verdicts)
             col_kpi[4].metric("Attaques réelles", reels)
-            col_kpi[5].metric("Rappel", f"{nb_hame / max(1, reels):.0%}")
+            col_kpi[5].metric("Rappel", f"{rappel(verdicts):.0%}")
     else:
         col_kpi[3].metric("Hameçonnages bloqués", "—")
 
