@@ -13,7 +13,7 @@
 PY   = python
 SCR  = scripts/rejouer_demo.py
 
-.PHONY: test demo demo-bd dashboard siem cycle all
+.PHONY: test demo demo-bd dashboard api siem cycle all
 
 test:
 	$(PY) -m pytest
@@ -32,5 +32,8 @@ siem:
 
 cycle:
 	$(PY) scripts/planificateur.py
+
+api:
+	$(PY) -m uvicorn api.app:app --host 0.0.0.0 --port 8443 --reload
 
 all: demo test

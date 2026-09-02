@@ -26,5 +26,9 @@ streamlit>=1.30
 # options — « --moteur llm/auto » du rapport d'audit (Ollama) :
 # requests>=2.31
 
+# --- API HTTP (FastAPI) ---
+fastapi>=0.115
+uvicorn>=0.34
+
 # --- Vérification (Phase 3, piste CI) ---
 pytest>=8

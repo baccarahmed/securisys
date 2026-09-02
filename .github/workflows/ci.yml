@@ -53,6 +53,12 @@ jobs:
         run: python scripts/rejouer_demo.py --avec-bd
       - name: Lecture SIEM par l'observateur (moindre privilège)
         run: python database/lecture_siem.py --comptes
+      - name: Smoke test API HTTP (FastAPI)
+        run: |
+          uvicorn api.app:app --host 127.0.0.1 --port 8443 &
+          sleep 4
+          curl -sf http://127.0.0.1:8443/api/sante | python -m json.tool
+          curl -sf http://127.0.0.1:8443/api/verdicts?limite=1 | python -m json.tool
 
   planifie:
     name: Cycle quotidien (inférence seule)
