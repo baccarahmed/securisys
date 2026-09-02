@@ -1,0 +1,22 @@
+# =====================================================================
+# constraints.txt — Versions PÉPINÉES (reproductibilité exacte)
+# ---------------------------------------------------------------------
+# Utilisé en complément de requirements.txt pour geler les versions au
+# moment où la validation a passé (évite qu'une montée majeure casse la
+# CI ou le rejeu). Installation :
+#     pip install -r requirements.txt -c constraints.txt
+#
+# Généré depuis un environnement validé — voir les versions ci-dessous.
+# =====================================================================
+
+psycopg2-binary==2.9.12
+PyOTP==2.10.0
+qrcode==8.2
+pandas==3.0.5
+scikit-learn==1.9.0
+pyod==3.6.5
+streamlit==1.62.0
+fastapi==0.136.1
+uvicorn==0.46.0
+httpx==0.28.1
+pytest==9.1.1

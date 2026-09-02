@@ -26,6 +26,7 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+.pytest_cache/
 
 # Artefacts de modèles (générés en Phase 2)
 *.pkl

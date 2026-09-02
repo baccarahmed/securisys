@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "securisys-demo"
+version = "1.0.0"
+description = "Plateforme de sécurisation d'entreprise — prototype libre, données 100 % fictives, tout en français."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "psycopg2-binary>=2.9",
+    "pyotp>=2.0",
+    "qrcode>=7.0",
+    "pandas>=2.2",
+    "scikit-learn>=1.3",
+    "pyod>=1.1",
+    "streamlit>=1.30",
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
+    "httpx>=0.28",
+    "pytest>=8",
+]
+
+[project.optional-dependencies]
+rapport-llm = ["requests>=2.31"]
+
+[tool.setuptools]
+# Les modules sont des scripts autonomes, non un paquet à installer :
+# on déclare un paquet vide pour une métadonnée propre.
+packages = []
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"

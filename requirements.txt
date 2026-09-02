@@ -7,6 +7,7 @@
 #    Phase 3 : MFA TOTP (pyotp) + dashboard (streamlit)
 #
 # Installation :  pip install -r requirements.txt
+# Reproductibilité :  pip install -r requirements.txt -c constraints.txt
 # =====================================================================
 
 # --- Phase 1 — Base de données ---

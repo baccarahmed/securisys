@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Dépendances
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt -c constraints.txt
       - name: Suite de non-régression pytest
         run: python -m pytest
       - name: Rejeu complet de la démo (sans base)
@@ -46,7 +46,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Dépendances
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt -c constraints.txt
       - name: Base PostgreSQL (conteneur de la démo)
         run: docker compose up -d --wait
       - name: Rejeu complet AVEC base (seed + journal RLS + contrôle)
@@ -70,6 +70,6 @@ jobs:
         with:
           python-version: "3.13"
       - name: Dépendances
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt -c constraints.txt
       - name: Rejouer un cycle planifiée (seed fixe, journalisé)
         run: python scripts/planificateur.py --seed 243
