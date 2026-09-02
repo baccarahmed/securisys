@@ -56,6 +56,22 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CA_TLS = os.path.join(RACINE, "docker", "tls", "ca.crt")
 
 # ---------------------------------------------------------------------
+# Date de référence (déterminisme du seed)
+# ---------------------------------------------------------------------
+# Toutes les dates relatives du seed sont calculées depuis CE repère fixe
+# → le rejeu est reproductible au jour près (au lieu de dépendre de
+# « aujourd'hui », qui faisait varier les tests selon la date d'exécution).
+# Surcharge :  $env:SECURISYS_DB_DATE_REFERENCE = "2026-04-01"
+DATE_REFERENCE = dt.date.fromisoformat(
+    os.environ.get("SECURISYS_DB_DATE_REFERENCE", "2026-04-01"))
+
+
+def date_reference_utc() -> dt.datetime:
+    """Repère temporel du seed (naissance du socle démo, UTC)."""
+    return dt.datetime(DATE_REFERENCE.year, DATE_REFERENCE.month,
+                       DATE_REFERENCE.day, tzinfo=dt.timezone.utc)
+
+# ---------------------------------------------------------------------
 # Configuration par défaut (surchargée par variables d'environnement
 # puis par les paramètres de la ligne de commande)
 # ---------------------------------------------------------------------
@@ -133,8 +149,8 @@ def generer_iban() -> str:
 
 
 def generer_reference(i: int) -> str:
-    """Référence de transaction au format métier réaliste."""
-    return f"TXN-{dt.date.today().year}-{i:04d}"
+    """Référence de transaction au format métier réaliste (année fixe = seed)."""
+    return f"TXN-{DATE_REFERENCE.year}-{i:04d}"
 
 
 def hash_document(nom: str, taille: int, email: str, date_iso: str) -> str:
@@ -198,7 +214,7 @@ def inserer_utilisateurs(connexion) -> dict:
     mapping = {}
     for nom, poste, dept, embauche, niv in PROFILS_UTILISATEURS:
         email = nom.lower().replace(" ", ".") + "@entreprise-demo.fr"
-        derniere_connexion = dt.datetime.now() - dt.timedelta(
+        derniere_connexion = date_reference_utc() - dt.timedelta(
             days=random.randint(0, 9),
             hours=random.randint(1, 23),
         )
@@ -274,7 +290,7 @@ def inserer_documents(connexion, ids_par_email: dict) -> int:
         email_normalise = email.lower().replace(" ", ".") + "@entreprise-demo.fr"
         proprietaire = ids_par_email[email_normalise]
         taille = random.randint(20_000, 3_500_000)
-        date_creation = dt.datetime.now() - dt.timedelta(days=random.randint(30, 400))
+        date_creation = date_reference_utc() - dt.timedelta(days=random.randint(30, 400))
         empreinte = hash_document(
             nom, taille, email_normalise, date_creation.isoformat()
         )
@@ -303,7 +319,7 @@ def inserer_evenements(connexion, ids_par_email: dict) -> int:
         type_evt, description = random.choice(PROFIL_EVENEMENTS)
         utilisateur = random.choice(emails)
         gravite = random.randint(1, 4)
-        horodatage = dt.datetime.now() - dt.timedelta(
+        horodatage = date_reference_utc() - dt.timedelta(
             days=random.randint(0, 7),
             hours=random.randint(0, 23),
         )
