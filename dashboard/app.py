@@ -38,6 +38,7 @@ except ImportError:
     raise
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CA_TLS = os.path.join(RACINE, "docker", "tls", "ca.crt")
 DOSSIERS_DONNEES = [
     os.path.join(RACINE, "ai_modules", "anomaly_detection", "data"),
     os.path.join(RACINE, "email_security", "data"),
@@ -93,7 +94,7 @@ def base_donnees_vivante() -> tuple[pd.DataFrame | None, str]:
         "password": os.environ.get("SECURISYS_DB_PASSWORD", "mdp_observateur_demo"),
     }
     try:
-        connexion = psycopg2.connect(**cfg, sslmode="prefer")
+        connexion = psycopg2.connect(**cfg, sslmode=os.environ.get("SECURISYS_DB_SSLMODE", "verify-full"), sslrootcert=os.environ.get("SECURISYS_DB_SSLROOTCERT", CA_TLS))
         with connexion.cursor() as cur:
             cur.execute("SELECT type_evenement, COUNT(*) FROM security_events "
                         "GROUP BY type_evenement ORDER BY COUNT(*) DESC;")

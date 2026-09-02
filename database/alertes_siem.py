@@ -46,6 +46,8 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSV_DEFAUT = os.path.join(RACINE, "ai_modules", "anomaly_detection", "data",
                           "anomalies_detectees.csv")
 
+CA_TLS = os.path.join(RACINE, "docker", "tls", "ca.crt")
+
 DEFAUTS = {
     "host": "localhost",
     "port": 55432,
@@ -72,12 +74,19 @@ GRAVITE_MOTIF = {
 
 
 def configuration() -> dict:
-    """Priorité : environnement (variables SECURISYS_DB_*) > défauts."""
+    """Priorité : environnement (variables SECURISYS_DB_*) > défauts.
+
+    sslmode et sslrootcert ne sont pas surchargés par variable d'env
+    dans la version démo : ils pointent toujours vers la mini-PKI locale
+    (docker/tls/ca.crt) avec le mode le plus sûr (verify-full).
+    """
     cfg = dict(DEFAUTS)
     for cle in cfg:
         if os.environ.get(ENV_MAP[cle]):
             cfg[cle] = os.environ[ENV_MAP[cle]]
     cfg["port"] = int(cfg["port"])
+    cfg["sslmode"] = os.environ.get("SECURISYS_DB_SSLMODE", "verify-full")
+    cfg["sslrootcert"] = os.environ.get("SECURISYS_DB_SSLROOTCERT", CA_TLS)
     return cfg
 
 

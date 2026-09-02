@@ -25,11 +25,13 @@ applicatifs (app_lecteur, app_editeur, ...) verront, eux, uniquement
 les lignes autorisées par leur propre politique (cloisonnement).
 
 VARIABLES D'ENVIRONNEMENT (optionnelles, alternativement paramètres CLI) :
-  SECURISYS_DB_HOST      (défaut : localhost)
-  SECURISYS_DB_PORT      (défaut : 55432)
-  SECURISYS_DB_NAME      (défaut : securisys_demo)
-  SECURISYS_DB_USER      (défaut : app_admin)
-  SECURISYS_DB_PASSWORD  (défaut : mdp_admin_demo)
+  SECURISYS_DB_HOST        (défaut : localhost)
+  SECURISYS_DB_PORT        (défaut : 55432)
+  SECURISYS_DB_NAME        (défaut : securisys_demo)
+  SECURISYS_DB_USER        (défaut : app_admin)
+  SECURISYS_DB_PASSWORD    (défaut : mdp_admin_demo)
+  SECURISYS_DB_SSLMODE     (défaut : verify-full)
+  SECURISYS_DB_SSLROOTCERT (défaut : docker/tls/ca.crt)
 
 USAGE :
   python seed_data.py                # insère les données de test
@@ -49,6 +51,9 @@ import hashlib
 import os
 import random
 import sys
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CA_TLS = os.path.join(RACINE, "docker", "tls", "ca.crt")
 
 # ---------------------------------------------------------------------
 # Configuration par défaut (surchargée par variables d'environnement
@@ -382,6 +387,8 @@ def main() -> None:
             dbname=cfg["dbname"],
             user=cfg["user"],
             password=cfg["password"],
+            sslmode=os.environ.get("SECURISYS_DB_SSLMODE", "verify-full"),
+            sslrootcert=os.environ.get("SECURISYS_DB_SSLROOTCERT", CA_TLS),
         )
     except psycopg2.OperationalError as exc:
         print(f"ERREUR de connexion : {exc}\n"
