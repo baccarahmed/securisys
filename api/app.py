@@ -33,6 +33,7 @@ from typing import Any
 
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+import pandas as pd
 from pydantic import BaseModel
 
 # -- Chemins du projet ---------------------------------------------------
@@ -200,7 +201,10 @@ def alertes(
     if df.empty:
         return []
     df["horodatage"] = df["horodatage"].astype(str)
-    df["utilisateur_id"] = df["utilisateur_id"].where(df["utilisateur_id"].notna(), None)
+    df["utilisateur_id"] = df["utilisateur_id"].apply(
+        lambda v: None if pd.isna(v) else int(v))
+    df["utilisateur"] = df["utilisateur"].apply(
+        lambda v: None if pd.isna(v) else str(v))
     return df.to_dict(orient="records")
 
 
@@ -222,7 +226,10 @@ def journal(
     if df.empty:
         return []
     df["horodatage"] = df["horodatage"].astype(str)
-    df["utilisateur_id"] = df["utilisateur_id"].where(df["utilisateur_id"].notna(), None)
+    df["utilisateur_id"] = df["utilisateur_id"].apply(
+        lambda v: None if pd.isna(v) else int(v))
+    df["utilisateur"] = df["utilisateur"].apply(
+        lambda v: None if pd.isna(v) else str(v))
     return df.to_dict(orient="records")
 
 

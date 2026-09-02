@@ -155,20 +155,38 @@ def purger_journal(cfg: dict, type_evenement: str | None = None) -> int:
     return nb
 
 
+def _normaliser_ts(horodatage) -> str:
+    """
+    (Pure) Canonicalise un timestamp en chaîne UTC stable, indépendamment
+    de sa forme d'entrée (naif ou offset-aware) pour que l'empreinte
+    coïncide entre l'insertion et la relecture.
+    """
+    import datetime as _dt
+    if isinstance(horodatage, _dt.datetime):
+        d = horodatage
+    else:                     # pandas Timestamp / autre
+        d = horodatage.to_pydatetime()
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=_dt.timezone.utc)
+    else:
+        d = d.astimezone(_dt.timezone.utc)
+    return d.isoformat()
+
+
 def _empreinte(precedent: str, horodatage, description: str, gravite: int,
                utilisateur_id, type_evenement: str) -> str:
     """
     (Pure) Empreinte SHA-256 d'un événement CHAÎNÉ au précédent.
 
     Immuabilité : chaque ligne du journal porte un hash_sha256 =
-    SHA256(précédent || horodatage || type || utilisateur || gravite ||
+    SHA256(précédent || horodatage(UTC) || type || utilisateur || gravite ||
     description). Toute modification rétroactive (même d'une seule ligne)
     invalide TOUS les hash suivants → l'auditeur (observateur) peut
     détecter une altération après coup.
     """
     bloc = "|".join([
         precedent,
-        horodatage.isoformat(),
+        _normaliser_ts(horodatage),
         type_evenement,
         str(utilisateur_id or ""),
         str(gravite),

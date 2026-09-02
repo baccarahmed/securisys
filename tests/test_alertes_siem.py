@@ -96,3 +96,20 @@ def test_empreinte_chaine_present_precedent():
     h2_pirate = _empreinte(PREMIER_PRECEDENT, d, "b", 2, 3,
                            "ALERTE_ANOMALIE")
     assert h2_pirate != h2
+
+
+def test_empreinte_independante_de_la_forme_du_timestamp():
+    # Un timestamp naïf et le même en UTC+offset doivent produire la
+    # MÊME empreinte (canonicalisation) — sinon insert vs relecture DB
+    # construiraient des hash différents (régression corrigée).
+    import datetime as dt
+    from alertes_siem import _normaliser_ts
+    naive = dt.datetime(2026, 4, 1, 9, 43, 34)
+    aware_utc = naive.replace(tzinfo=dt.timezone.utc)
+    aware_paris = naive.replace(tzinfo=dt.timezone(
+        dt.timedelta(hours=2)))           # 09:43+02 -> 07:43 UTC... diffère
+    assert _normaliser_ts(naive) == "2026-04-01T09:43:34+00:00"
+    assert _normaliser_ts(aware_utc) == "2026-04-01T09:43:34+00:00"
+    # Un instant donné s'écrit toujours pareil en UTC, quelle que soit la
+    # zone : 09:43+02:00 correspond à 07:43Z.
+    assert _normaliser_ts(aware_paris) == "2026-04-01T07:43:34+00:00"
