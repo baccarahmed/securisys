@@ -202,9 +202,9 @@ def alertes(
         return []
     df["horodatage"] = df["horodatage"].astype(str)
     df["utilisateur_id"] = df["utilisateur_id"].apply(
-        lambda v: None if pd.isna(v) else int(v))
+        lambda v: None if pd.isna(v) or str(v) == "nan" else int(v))
     df["utilisateur"] = df["utilisateur"].apply(
-        lambda v: None if pd.isna(v) else str(v))
+        lambda v: None if pd.isna(v) or str(v) == "nan" else str(v))
     return df.to_dict(orient="records")
 
 
@@ -227,9 +227,9 @@ def journal(
         return []
     df["horodatage"] = df["horodatage"].astype(str)
     df["utilisateur_id"] = df["utilisateur_id"].apply(
-        lambda v: None if pd.isna(v) else int(v))
+        lambda v: None if pd.isna(v) or str(v) == "nan" else int(v))
     df["utilisateur"] = df["utilisateur"].apply(
-        lambda v: None if pd.isna(v) else str(v))
+        lambda v: None if pd.isna(v) or str(v) == "nan" else str(v))
     return df.to_dict(orient="records")
 
 

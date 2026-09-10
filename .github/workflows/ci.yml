@@ -33,6 +33,10 @@ jobs:
         run: pip install -r requirements.txt -c constraints.txt
       - name: Suite de non-régression pytest
         run: python -m pytest
+      - name: Tests extracteurs de liens
+        run: python -m pytest tests/test_extractors.py -q
+      - name: Tests réputation VirusTotal
+        run: python -m pytest tests/test_reputation.py -q
       - name: Rejeu complet de la démo (sans base)
         run: python scripts/rejouer_demo.py
 

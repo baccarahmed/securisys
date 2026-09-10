@@ -1,6 +1,6 @@
 # Rapport d'audit — Securisys-Demo
 
-**Date :** 02/09/2026 · **Chaîne de traitement :** Phase 1 (RLS, TLS, MFA) + Phase 2 (détection, anti-phishing) · **Environnement :** prototype sur jeu de données simulé.
+**Date :** 10/09/2026 · **Chaîne de traitement :** Phase 1 (RLS, TLS, MFA) + Phase 2 (détection, anti-phishing) · **Environnement :** prototype sur jeu de données simulé.
 
 ## 1. Synthèse exécutive
 
