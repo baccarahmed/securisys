@@ -21,7 +21,7 @@ vérifiée**, pas simplement décrite.
 | Détection | Isolation Forest + playbook SIEM | 26/26 attaques d'un lot inédit signalées, 0 faux positif |
 | Anti-phishing | TF-IDF + régression logistique | 100 % de rappel sur le corpus, verdicts explicables |
 | Restitution | Streamlit + NLG (+ Ollama optionnel) | Tableau de bord et rapport d'audit générés en français |
-| Vérification | pytest (66 tests) + rejeu 1 commande | Non-régression des 3 phases, y compris sans base |
+| Vérification | pytest (181 tests, 1 ignoré) + rejeu 1 commande | Non-régression des 3 phases, y compris sans base |
 | Bouclage SIEM | RLS `security_events` | Les alertes du SOC écrivent le journal append-only, relu par l'observateur |
 | Lecture SIEM | `lecture_siem.py` + onglet dashboard | Relecture (app_observateur), distribution type × gravité, frise |
 | Temps réel | `planificateur.py` (Task Scheduler/cron) | Cycle quotidien d'INFÉRENCE seul, journalisé, tâche Windows créable |
@@ -48,7 +48,7 @@ securisys-demo/
 ├── dashboard/app.py              Phase 3 : Streamlit (+ onglet journal SIEM)
 ├── rapport_ia/generer_rapport.py Phase 3 : rapport d'audit NLG
 ├── rapport_ia/moteur_llm.py      Phase 3 : porte d'injection LLM local (Ollama)
-├── tests/                        Suite pytest (66 tests, aucune base requise)
+├── tests/                        Suite pytest (181 tests, 1 ignoré, aucune base requise)
 ├── scripts/rejouer_demo.py       Rejeu de bout en bout (Windows ET `make`)
 ├── scripts/planificateur.py      Cycle quotidien d'inférence (journalisé)
 ├── .github/workflows/ci.yml      CI : qualité, intégration Docker, cycle

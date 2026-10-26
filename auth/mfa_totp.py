@@ -47,20 +47,25 @@ FICHIER_SECRET = os.path.join(REPERTOIRE_MODULE, ".admin_totp.secret")
 EMETTEUR_PAR_DEFAUT = "Securisys-Demo"
 COMPTE_PAR_DEFAUT = "admin@securisys"   # identité affichée par l'app d'auth
 
-ENV_MAP = {
-    "host": "SECURISYS_DB_HOST",
-    "port": "SECURISYS_DB_PORT",
-    "dbname": "SECURISYS_DB_NAME",
-    "user": "SECURISYS_DB_USER",
-    "password": "SECURISYS_DB_PASSWORD",
-}
+# === Configuration PostgreSQL : déport vers securisys.db_config (DRY) ===
+# Anciennement codée en dur (CONFIG_PAR_DEFAUT + ENV_MAP) avec mot de
+# passe démo hardcodé. On utilise désormais le garde centralisé, qui
+# refuse les mots de passe par défaut si SECURISYS_ENV ∉ demo.
+from securisys.db_config import (  # noqa: E402
+    DEFAUTS,
+    ENV_MAP,
+    configuration,
+    connexion_role,
+    _mot_de_passe_role,
+)
 
-CONFIG_PAR_DEFAUT = {
-    "host": "localhost",
-    "port": 55432,
-    "dbname": "securisys_demo",
+CONFIG_PAR_DEFAUT: dict = {
+    "host": DEFAUTS["host"],
+    "port": DEFAUTS["port"],
+    "dbname": DEFAUTS["dbname"],
     "user": "app_admin",
-    "password": "mdp_admin_demo",
+    # password = résolution par garde (variable d'env > garde)
+    "password": None,
 }
 
 
@@ -191,16 +196,21 @@ def connexion_admin_protegee(secret: str, code_fourni: str | None = None,
     print("Code TOTP validé. Ouverture de la connexion admin ...")
 
     # 3) Connexion (avec chiffrement TLS : verify-full)
-    ca = os.path.join(os.path.dirname(REPERTOIRE_MODULE), "docker", "tls", "ca.crt")
-    connexion = psycopg2.connect(
-        host=options_db.get("host"),
-        port=options_db.get("port"),
-        dbname=options_db.get("dbname"),
-        user=options_db.get("user"),
-        password=options_db.get("password"),
-        sslmode="verify-full",
-        sslrootcert=ca,
-    )
+    #    Priorité : override CLI (options_db["password"]) > variable d'env >
+    #    garde centralisé via connexion_role("app_admin").
+    if options_db.get("password"):
+        # L'appelant a explicitement fourni un mdp (CLI / env) → l'utiliser
+        # tel quel, via le builder de configuration standard.
+        cfg = configuration()
+        cfg["user"] = options_db.get("user") or "app_admin"
+        cfg["password"] = options_db["password"]
+        cfg["port"] = int(options_db.get("port") or cfg["port"])
+        cfg["host"] = options_db.get("host") or cfg["host"]
+        cfg["dbname"] = options_db.get("dbname") or cfg["dbname"]
+        import psycopg2
+        connexion = psycopg2.connect(**cfg)
+    else:
+        connexion = connexion_role("app_admin")
 
     with connexion.cursor() as cur:
         cur.execute("SELECT current_user, version();")
@@ -239,15 +249,24 @@ def parser() -> argparse.Namespace:
 
 
 def config_bd(args: argparse.Namespace) -> dict:
-    """Assemble la configuration BD (CLI > env > défauts)."""
+    """
+    Assemble la configuration BD (priorité : CLI > env > garde).
+
+    Pour le champ ``password`` :
+      * si --password sur la CLI → il gagne ;
+      * si SECURISYS_DB_PASSWORD dans l'environnement → il gagne ;
+      * sinon ``password=None``, signal pour ``garde_admin()`` qu'il doit
+        résoudre via ``connexion_role("app_admin")`` (garde anti-défaut
+        inclus + SECURISYS_DB_PW_ADMIN).
+    """
     cfg = dict(CONFIG_PAR_DEFAUT)
     for cle in cfg:
-        valeur_cli = getattr(args, cle)
+        valeur_cli = getattr(args, cle, None)
         if valeur_cli is not None:
             cfg[cle] = valeur_cli
-        elif os.environ.get(ENV_MAP[cle]):
+        elif ENV_MAP.get(cle) and os.environ.get(ENV_MAP[cle]):
             cfg[cle] = os.environ[ENV_MAP[cle]]
-    cfg["port"] = int(cfg["port"])
+    cfg["port"] = int(cfg["port"] or DEFAUTS["port"])
     return cfg
 
 

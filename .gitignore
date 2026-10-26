@@ -9,6 +9,18 @@
 auth/.admin_totp.secret
 *.env
 .env.local
+.env.*
+!.env.example
+
+# OAuth Gmail : identifiants, jetons et rapports de diagnostic
+gmail_credentials.json
+.gmail_token.json
+*.token.json
+*.dpapi.json
+_rapport_oauth_diagnostic.json
+
+# Secrets applicatifs locaux (hors dépôt)
+secrets/
 
 # Clés privées / certificats de la PKI de démo — à ne JAMAIS versionner
 docker/tls/*.key
@@ -39,6 +51,23 @@ logs/
 # Base de données locale (surcharge de config / secrets applicatifs)
 .env
 *.override.yml
+
+# Bases locales et sauvegardes
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.orig
+*.rej
+
+# Caches et outils de développement
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.qodo/
+.claude/
+.cursor/
 
 # Environnements / éditeurs
 .vscode/

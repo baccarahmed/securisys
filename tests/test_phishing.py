@@ -46,8 +46,8 @@ def test_aucun_terme_votant_sur_texte_vide():
 
 def test_verdict_stable_deterministe():
     modele, v = _artefacts()
-    p1, v1, _ = classe("votre compte est bloque, cliquez http://evil.net", modele, v)
-    p2, v2, _ = classe("votre compte est bloque, cliquez http://evil.net", modele, v)
+    p1, v1, _, _ = classe("votre compte est bloque, cliquez http://evil.net", modele, v)
+    p2, v2, _, _ = classe("votre compte est bloque, cliquez http://evil.net", modele, v)
     assert p1 == p2 and v1 == v2
 
 
@@ -59,7 +59,7 @@ def test_le_filtre_reel_ne_rate_aucun_hameconnage_du_corpus():
     hame = lot[lot["label_phishing"] == 1].head(30)
     non_sains = 0
     for texte in hame["texte"]:
-        _, verdict_obtenu, _ = classe(texte, modele, v)
+        _, verdict_obtenu, _, _ = classe(texte, modele, v)
         if verdict_obtenu != "SAIN":
             non_sains += 1
     assert non_sains == len(hame)
@@ -74,7 +74,7 @@ def test_le_filtre_ne_bloque_pas_le_courrier_sain_spamme():
     sains = lot[lot["label_phishing"] == 0].head(30)
     bloques = 0
     for texte in sains["texte"]:
-        _, verdict_obtenu, _ = classe(texte, modele, v)
+        _, verdict_obtenu, _, _ = classe(texte, modele, v)
         if verdict_obtenu == "HAMEÇONNAGE":
             bloques += 1
     # Seuil de faux positifs revendiqué : ≤ 5 % (sur l'échantillon de 30).
@@ -88,6 +88,6 @@ def test_le_filtre_ne_bloque_pas_le_courrier_sain_spamme():
 
 def test_corpus_simule_equilibre():
     lot = pd.read_csv(DONNEES, encoding="utf-8")
-    assert len(lot) == 600
-    assert int((lot["label_phishing"] == 0).sum()) == 420
+    assert len(lot) == 680
+    assert int((lot["label_phishing"] == 0).sum()) == 500
     assert int((lot["label_phishing"] == 1).sum()) == 180

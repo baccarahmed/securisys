@@ -47,18 +47,20 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSV_DEFAUT = os.path.join(RACINE, "ai_modules", "anomaly_detection", "data",
                           "anomalies_detectees.csv")
 
-CA_TLS = os.path.join(RACINE, "docker", "tls", "ca.crt")
-
-DEFAUTS = {
-    "host": "localhost",
-    "port": 55432,
-    "dbname": "securisys_demo",
-}
-ENV_MAP = {
-    "host": "SECURISYS_DB_HOST",
-    "port": "SECURISYS_DB_PORT",
-    "dbname": "SECURISYS_DB_NAME",
-}
+# === Déport vers securisys.db_config (DRY) ===
+# Les symboles suivants sont RÉEXPORTÉS depuis securisys.db_config
+# uniquement pour assurer la compatibilité avec les modules qui font
+# ``from alertes_siem import ...`` (ex: lecture_siem.py).
+# Tout nouveau code DOIT importer securisys.db_config directement.
+from securisys.db_config import (  # noqa: E402  (config partagée)
+    CA_TLS,
+    DEFAUTS,
+    ENV_MAP,
+    configuration,
+    _connexion,
+    _poser_contexte,
+    _mot_de_passe_role,
+)
 
 TYPE_EVENEMENT = "ALERTE_ANOMALIE"
 GRAVITE_MAX = 5
@@ -73,41 +75,10 @@ GRAVITE_MOTIF = {
     "volume_extreme": 3,        # export massif hors norme
 }
 
-
-def configuration() -> dict:
-    """Priorité : environnement (variables SECURISYS_DB_*) > défauts.
-
-    sslmode et sslrootcert ne sont pas surchargés par variable d'env
-    dans la version démo : ils pointent toujours vers la mini-PKI locale
-    (docker/tls/ca.crt) avec le mode le plus sûr (verify-full).
-    """
-    cfg = dict(DEFAUTS)
-    for cle in cfg:
-        if os.environ.get(ENV_MAP[cle]):
-            cfg[cle] = os.environ[ENV_MAP[cle]]
-    cfg["port"] = int(cfg["port"])
-    cfg["sslmode"] = os.environ.get("SECURISYS_DB_SSLMODE", "verify-full")
-    cfg["sslrootcert"] = os.environ.get("SECURISYS_DB_SSLROOTCERT", CA_TLS)
-    return cfg
-
-
-def _connexion(role: str, mot_de_passe: str, cfg: dict):
-    if psycopg2 is None:
-        raise SystemExit("Module 'psycopg2' manquant — installez-le : "
-                         "pip install psycopg2-binary")
-    d = dict(cfg)
-    d.update({"user": role, "password": mot_de_passe, "connect_timeout": 5})
-    return psycopg2.connect(**d)
-
-
-def _poser_contexte(cursor, utilisateur_id: str | int | None,
-                    departement: str | None) -> None:
-    """Pose les variables de session qui pilotent les politiques RLS.
-    set_config ne prend que du texte → conversion systématique."""
-    uid = str(utilisateur_id) if utilisateur_id is not None else ""
-    cursor.execute("SELECT set_config('app.utilisateur_id', %s, TRUE)", [uid])
-    cursor.execute("SELECT set_config('app.departement', %s, TRUE)",
-                   [departement or ""])
+# (Garde anti-défaut DÉSORMAIS centralisé dans securisys.db_config.
+# Les références locales « _MDP_DEMO / _ENV_PAR_ROLE / _MDP_DEMO_PAR_ROLE »
+# ont été retirées de ce fichier ; _mot_de_passe_role() fonctionne
+# toujours par réexport depuis securisys.db_config.)
 
 
 def charger_alertes(chemin: str) -> pd.DataFrame:
@@ -139,7 +110,7 @@ def purger_journal(cfg: dict, type_evenement: str | None = None) -> int:
 
     :return: nombre de lignes supprimées.
     """
-    conn = _connexion("app_admin", "mdp_admin_demo", cfg)
+    conn = _connexion("app_admin", _mot_de_passe_role("app_admin"), cfg)
     try:
         with conn, conn.cursor() as cur:
             if type_evenement:
@@ -201,17 +172,21 @@ PREMIER_PRECEDENT = ("Securisys-Demo:ancre:debut:2026"
 
 
 def inserer_alertes(chemin: str, cfg: dict, role: str = "app_editeur",
-                    mot_de_passe: str = "mdp_editeur_demo") -> int:
+                    mot_de_passe: str | None = None) -> int:
     """
     Insère chaque alerte dans security_events (append-only, SANS RETURNING).
     Retourne le nombre de lignes écrites.
+
+    Si ``mot_de_passe`` est omis, il est résolu par ``_mot_de_passe_role``
+    (variable d'environnement > garde anti-mots-par-défaut).
     """
     alertes = charger_alertes(chemin)
     if not len(alertes):
         print("Aucune alerte (alerte_ensemble == 1) dans le fichier fourni.")
         return 0
 
-    conn = _connexion(role, mot_de_passe, cfg)
+    mdp = mot_de_passe if mot_de_passe is not None else _mot_de_passe_role(role)
+    conn = _connexion(role, mdp, cfg)
     try:
         with conn, conn.cursor() as cur:
             cur.execute("SET LOCAL TIME ZONE 'UTC'")
@@ -257,7 +232,9 @@ def verifier_siem(cfg: dict) -> None:
       - app_observateur : n ligne(s) visibles (légitime) ;
       - app_editeur     : 0 ligne (append-only : jamais de relecture).
     """
-    conn = _connexion("app_observateur", "mdp_observateur_demo", cfg)
+    conn = _connexion(
+        "app_observateur", _mot_de_passe_role("app_observateur"), cfg
+    )
     try:
         with conn, conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM security_events "
@@ -266,7 +243,9 @@ def verifier_siem(cfg: dict) -> None:
     finally:
         conn.close()
 
-    conn = _connexion("app_editeur", "mdp_editeur_demo", cfg)
+    conn = _connexion(
+        "app_editeur", _mot_de_passe_role("app_editeur"), cfg
+    )
     try:
         with conn, conn.cursor() as cur:
             _poser_contexte(cur, None, None)
@@ -288,7 +267,9 @@ def verifier_hachage(cfg: dict, type_evenement: str = TYPE_EVENEMENT,
     Rejoue la chaîne de hachage immuable côté observateur et signale
     toute altération détectée après coup. Retourne True si intègre.
     """
-    conn = _connexion("app_observateur", "mdp_observateur_demo", cfg)
+    conn = _connexion(
+        "app_observateur", _mot_de_passe_role("app_observateur"), cfg
+    )
     try:
         with conn, conn.cursor() as cur:
             cur.execute(

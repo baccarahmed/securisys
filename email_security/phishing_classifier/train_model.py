@@ -4,30 +4,20 @@
 train_model.py — Apprentissage du classifieur anti-phishing
 ============================================================
 Plateforme de sécurisation d'entreprise — Prototype
-Phase 2, Étape 7.
+Phase 2, Étape 7 — Mise à jour Septembre 2026.
 
-Objectif : apprendre à classer un courriel comme « legime » (0) ou
-« hameçonnage » (1) à partir de son seul TEXTE (sujet + corps), puis
-garantir une lecture OBJECTIVE des performances.
+NOUVEAUTÉ Septembre 2026 :
+  · Le TF-IDF est appris SUR LE TEXTE VISIBLE (BeautifulSoup), PLUS sur
+    le HTML brut. Les fragments <a href="https://...">, balises <style>,
+    attributs style ne polluent plus le vocabulaire.
+  · Les features « structure HTML » (nb_liens, présence <form>, ratio
+    texte/HTML) sont EXTRAITES SÉPARÉMENT et ENREGISTRÉES dans un objet
+    metadata.json — destinées à un classifieur ultérieur ou à une
+    concaténation avec le vecteur TF-IDF (non activé par défaut pour
+    préserver l'interprétabilité GDPR terme-à-terme).
 
-Pile choisie (libre, robuste, rapide) :
-  - TF-IDF (TfidfVectorizer) : chaque message devient un vecteur où un
-    terme est d'autant plus pondéré qu'il est localement fréquent et
-    globalement rare. Classique et efficace pour le bag-of-words.
-  - Régression logistique : perceptron linéaire régularisé qui n'apprend
-    ni arbre ni réseau, mais des poids par terme — lisible et honnête.
-    La proximité de la frontière de décision devient une probabilité.
-
-Méthodologie :
-  1. découpage stratifié 80 % / 20 % (jamais de test dans le train) ;
-  2. apprentissage DES SEULES données du train (le TF-IDF est installé
-     sur le train, pas sur les deux) ;
-  3. métriques principales sur le jeu de test : exactitude, précision
-     (des alertes émises, combien sont réelles ?), rappel (des attaques
-     réelles, combien sont bloquées ?), F1, matrice de confusion ;
-  4. visualisation des termes les plus discriminants (hameçonnage d'un
-     côté, légitime de l'autre) ;
-  5. ré-apprentissage final sur 100 % et enregistrement du modèle.
+Méthodologie inchangée : découpage stratifié 80/20 — AUCUN entraînement
+sur le jeu de test — class_weight=balanced.
 
 USAGE :
   python train_model.py
@@ -37,6 +27,7 @@ USAGE :
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
@@ -49,9 +40,18 @@ from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score,
                              precision_score, recall_score)
 from sklearn.model_selection import train_test_split
 
-# Quelques mots-outils fréquents du français (arrêt de "français" absent
-# de sklearn) ; le séparateur INSÉRÉ « SEP » entre sujet et corps est
-# volontairement ignoré par le vectoriseur.
+RACINE_MODULE = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)
+)))
+if RACINE_MODULE not in sys.path:
+    sys.path.insert(0, RACINE_MODULE)
+try:
+    from extractors import extraire_texte_visible, metadonnees_structure_html
+except ImportError:  # pragma: no cover
+    def extraire_texte_visible(x): return x or ""
+    def metadonnees_structure_html(x): return {}
+
+
 MOTS_OUTILS = """
 a au aux avec ce cette ces cet dans de des du elle en et eu il ils je la le
 les leur leurs lui ma mais me mes mon meme ne nos notre nous on ou par pas
@@ -64,7 +64,7 @@ mois annee toutes chacun faire passer
 """.split()
 
 RACINE = os.path.dirname(os.path.abspath(__file__))
-DONNEES = os.path.join(RACINE, "..", "data")     # corpus au niveau parent
+DONNEES = os.path.join(RACINE, "..", "data")
 
 
 def rapport(descr: str, y_reel: np.ndarray, y_predit: np.ndarray) -> None:
@@ -74,6 +74,11 @@ def rapport(descr: str, y_reel: np.ndarray, y_predit: np.ndarray) -> None:
           f"faux - {int(confusion_matrix(y_reel, y_predit)[1, 0])}) "
           f"rappel {recall_score(y_reel, y_predit):.2%} "
           f"F1 {f1_score(y_reel, y_predit):.2f}")
+
+
+def _extraire_texte_visible_serie(serie: pd.Series) -> list[str]:
+    """Applique extraire_texte_visible sur une colonne entière."""
+    return [extraire_texte_visible(str(t)) for t in serie]
 
 
 def main() -> None:
@@ -90,15 +95,31 @@ def main() -> None:
     print(f"Corpus : {len(emails)} courriels, "
           f"{int(y.sum())} hameçonnages ({y.mean():.1%})")
 
-    # ---------- TF-IDF + découpage --------------------------------------
-    X_train, X_test, y_train, y_test = train_test_split(
-        emails["texte"], y, test_size=0.20, random_state=42, stratify=y)
+    # ---------- (NEW) Texte visible vs features structure ------------
+    print("\n[NEW] Extraction TEXTE VISIBLE (BeautifulSoup) + "
+          "métadonnées STRUCTURE HTML (séparées du TF-IDF)...")
+    texte_visible = _extraire_texte_visible_serie(emails["texte"])
+    meta_struct = [metadonnees_structure_html(str(t)) for t in emails["texte"]]
+    agg_meta = {
+        k: round(float(np.mean([m.get(k, 0) for m in meta_struct])), 3)
+        for k in ["nb_liens_total", "nb_liens_domaines_diff", "contient_html",
+                  "ratio_texte_vs_html", "nb_images", "presence_formulaire",
+                  "urls_avec_ip"]
+    }
+    print(f"  [stats] moyennes structure : {agg_meta}")
+
+    # ---------- TF-IDF + découpage (sur TEXTE VISIBLE) ----------------
+    X_train_raw, X_test_raw, y_train, y_test, idx_train, idx_test = \
+        train_test_split(
+            texte_visible, y, np.arange(len(y)),
+            test_size=0.20, random_state=42, stratify=y,
+        )
 
     vectoriseur = TfidfVectorizer(
         ngram_range=(1, 2), sublinear_tf=True, max_features=10_000,
         strip_accents="unicode", min_df=2, stop_words=MOTS_OUTILS)
-    X_train_cont = vectoriseur.fit_transform(X_train)
-    X_test_cont = vectoriseur.transform(X_test)
+    X_train_cont = vectoriseur.fit_transform(X_train_raw)
+    X_test_cont = vectoriseur.transform(X_test_raw)
 
     # ---------- Régression logistique ------------------------------------
     modele = LogisticRegression(C=1.0, max_iter=2_000, class_weight="balanced",
@@ -107,7 +128,7 @@ def main() -> None:
     pred_train = modele.predict(X_train_cont)
     pred_test = modele.predict(X_test_cont)
 
-    print("\nÉVALUATION (le classifieur poids-à-terme, frontière lisible) :")
+    print("\nÉVALUATION (texte visible SEUL — features structure JSON séparées) :")
     rapport("entraînement", y_train, pred_train)
     rapport("test (jamais vu)", y_test, pred_test)
     conf = confusion_matrix(y_test, pred_test)
@@ -128,31 +149,74 @@ def main() -> None:
     for i in rang[:10]:
         print(f"    {noms[i]:<22} poids {poids[i]:+.3f}")
 
+    # Vérification GDPR : https / .com ne doivent plus dominer le vocabulaire
+    print("\n[NEW] Vérif anti-fausse-corrélation (https / .com dans le top 30 PHISH ?) :")
+    top_30_phish = {noms[i].lower() for i in rang[-30:]}
+    marqueurs_polluants = ["https", "http", "com", "www", "href", "html"]
+    for m in marqueurs_polluants:
+        dans_top = m in top_30_phish
+        print(f"    • \"{m}\" dans top-30 phish ? {'OUI ⚠️' if dans_top else 'NON ✅'}")
+
     # ---------- Réprise : ré-entraîner sur 100 % --------------------------
     modele_final = LogisticRegression(C=1.0, max_iter=2_000,
                                       class_weight="balanced", random_state=42)
-    X_cont = vectoriseur.fit_transform(emails["texte"])  # vocabulaire complet
+    X_cont = vectoriseur.fit_transform(texte_visible)  # vocabulaire COMPLET (texte visible)
     modele_final.fit(X_cont, y)
 
     os.makedirs(RACINE, exist_ok=True)
     joblib.dump(modele_final, os.path.join(RACINE, "model.pkl"))
     joblib.dump(vectoriseur, os.path.join(RACINE, "vectorizer.pkl"))
-    print(f"\nArtefacts écrits : model.pkl, vectorizer.pkl "
+    # (NEW) Enregistre les métadonnées de structure HTML et les seuils
+    metadata = {
+        "modele_version": "2.1-sep2026",
+        "features_structure": agg_meta,
+        "features_structure_keys": ["nb_liens_total", "nb_liens_domaines_diff",
+                                     "contient_html", "ratio_texte_vs_html",
+                                     "nb_images", "presence_formulaire",
+                                     "urls_avec_ip"],
+        "taille_corpus": len(emails),
+        "sains": int((y == 0).sum()),
+        "phish": int((y == 1).sum()),
+        "remarque": (
+            "Les features structure HTML sont séparées ; le classifieur final "
+            "n'utilise que le TF-IDF du texte visible pour garantir "
+            "l'interprétabilité terme-à-terme GDPR Art.22."
+        ),
+    }
+    with open(os.path.join(RACINE, "metadata.json"), "w", encoding="utf-8") as f:
+        json.dump(metadata, f, ensure_ascii=False, indent=2)
+    print(f"\nArtefacts écrits : model.pkl, vectorizer.pkl, metadata.json "
           f"(dans {os.path.basename(RACINE)}/)")
 
-    # ---------- Démo sur 3 messages forgés à la main ----------------------
+    # ---------- Démo sur 6 messages forgés (incl. faux positifs historiques)
     essais = [
         "Réunion équipe lundi 10 h — avancement PRJ-2026, salle B-3, merci",
         "Votre compte est bloqué. Confirmez immédiatement vos identifiants : "
         "http://login-secure-app.xyz/mdp dans les 24 heures",
-        "Bonjour, votre facture de 4 500 € reste impayée. Règlement sous peine "
-        "de procédure : https://factures-recouvrement.net",
+        # Faux positif historique #1 : facture interne légitime
+        "Veuillez trouver ci-joint la facture N°FAC-2026-0098 pour le "
+        "fournisseur informatique. Montant: 4500€, paiement par virement "
+        "sur notre compte bancaire habituel. Lien vers l'intranet "
+        "https://intranet.entreprise-demo.fr/factures.",
+        # Faux positif historique #2 : reset MDP légitime
+        "Bonjour, suite à votre demande, voici la procédure pour changer "
+        "votre mot de passe sur l'intranet : allez dans Préférences > Sécurité. "
+        "Aucun email ne vous demandera de donner ce mot de passe par réponse directe.",
+        # Phishing sans URL (FN historique) — seul vocabulaire
+        "URGENT: Appelez immédiatement le 08.99.00.12.34, votre carte bancaire "
+        "a été utilisée à l'étranger. Donnez votre code confidentiel pour "
+        "annuler l'opération et sécuriser votre compte.",
+        # Newsletter légitime LinkedIn avec carte + lien
+        "3 personnes ont consulté votre profil LinkedIn. Postulez aux offres "
+        'en 1 clic via le site <a href="https://www.linkedin.com/jobs/">LinkedIn Jobs</a>. '
+        "Paiement Premium possible par carte bancaire enregistrée sur votre compte.",
     ]
-    print("\nDÉMO SUR 3 MESSAGES INÉDITS (fiabilité du filtre sur pièces) :")
+    print("\nDÉMO SUR 6 MESSAGES (incl. cas limites hist. du stress test) :")
     for texte in essais:
-        p = float(modele_final.predict_proba(vectoriseur.transform([texte]))[0, 1])
+        tv = extraire_texte_visible(texte)
+        p = float(modele_final.predict_proba(vectoriseur.transform([tv]))[0, 1])
         verdict = "HAMEÇONNAGE" if p >= 0.5 else ("SUSPECT" if p >= 0.3 else "SAIN")
-        print(f"  [{verdict:<12} p={p:.0%}] {texte[:72]}")
+        print(f"  [{verdict:<12} p={p:.0%}] {texte[:82]}")
 
 
 def _parser() -> argparse.Namespace:

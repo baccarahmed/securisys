@@ -5,6 +5,8 @@ from extractors import (
     nettoyer_url,
     liens_depuis_html,
     urls_texte_brut,
+    extraire_texte_visible,
+    metadonnees_structure_html,
 )
 
 __all__ = [
@@ -12,4 +14,6 @@ __all__ = [
     "nettoyer_url",
     "liens_depuis_html",
     "urls_texte_brut",
+    "extraire_texte_visible",
+    "metadonnees_structure_html",
 ]

@@ -35,7 +35,15 @@ try:
 except ImportError:                      # pragma: no cover - environnement
     psycopg2 = None
 
-from alertes_siem import _connexion, configuration
+# NOTE : l'ancienne importation ``from alertes_siem import _connexion,
+# configuration`` reste rétro-compatible (réexports préservés). On
+# importe maintenant directement depuis securisys.db_config — source de
+# vérité unique pour la config PostgreSQL.
+from securisys.db_config import (  # noqa: E402
+    _connexion,
+    _mot_de_passe_role,
+    configuration,
+)
 
 TYPE_PAR_DEFAUT = "ALERTE_ANOMALIE"
 
@@ -69,7 +77,9 @@ def sql_comptes() -> str:
 def interroger_journal(cfg: dict, type_evenement: str | None = TYPE_PAR_DEFAUT,
                        limite: int = 20) -> pd.DataFrame:
     """Exécute sql_journal en tant qu'app_observateur (lecture seule)."""
-    conn = _connexion("app_observateur", "mdp_observateur_demo", cfg)
+    conn = _connexion(
+        "app_observateur", _mot_de_passe_role("app_observateur"), cfg
+    )
     sql, params = sql_journal(type_evenement, limite)
     try:
         with conn.cursor() as cur:
@@ -94,7 +104,9 @@ def _emails_best_effort(cfg: dict) -> dict:
     d'identités vide et la colonne « utilisateur » reste nulle.
     """
     try:
-        conn = _connexion("app_observateur", "mdp_observateur_demo", cfg)
+        conn = _connexion(
+            "app_observateur", _mot_de_passe_role("app_observateur"), cfg
+        )
         try:
             with conn.cursor() as cur:
                 cur.execute("SELECT id, email FROM users")
@@ -107,7 +119,9 @@ def _emails_best_effort(cfg: dict) -> dict:
 
 def comptes(cfg: dict) -> pd.DataFrame:
     """Exécute sql_comptes en tant qu'app_observateur."""
-    conn = _connexion("app_observateur", "mdp_observateur_demo", cfg)
+    conn = _connexion(
+        "app_observateur", _mot_de_passe_role("app_observateur"), cfg
+    )
     try:
         with conn.cursor() as cur:
             cur.execute(sql_comptes())

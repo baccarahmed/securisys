@@ -54,14 +54,22 @@ def test_hash_fichier():
 def test_hash_fichier_inexistant():
     """Hash d'un fichier inexistant lève FileNotFoundError."""
     import tempfile
+    import uuid
     with tempfile.NamedTemporaryFile(delete=False, suffix=".txt") as f:
         f.write(b"test")
-        chemin = f.name
+        chemin_valide = f.name
     try:
-        _calculer_hash_fichier(chemin.replace("existent", "non_existent"))
-        assert False, "Doit lever FileNotFoundError"
+        # chemin qui ne contient PAS le fichier : on remplace le nom de
+        # base par un UUID improbable, garanti absent du répertoire.
+        dossier = os.path.dirname(chemin_valide)
+        chemin_faux = os.path.join(dossier, f"inexistant_{uuid.uuid4().hex}.txt")
+        try:
+            _calculer_hash_fichier(chemin_faux)
+        except FileNotFoundError:
+            return  # attendu
+        assert False, "Doit lever FileNotFoundError pour un fichier absent"
     finally:
-        os.unlink(chemin)
+        os.unlink(chemin_valide)
 
 
 # ---------------------------------------------------------

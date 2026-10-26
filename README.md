@@ -1,99 +1,322 @@
 # Securisys-Demo
 
-Plateforme de **sécurisation d'entreprise** — **prototype libre et indépendant**,
-tout en français, à partir de données **100 % fictives** (aucune donnée réelle).
+**Prototype pédagogique de plateforme de sécurisation d'entreprise** — code et
+documentation en français, données **100 % fictives**.
 
-Cover unit testé, intégration PostgreSQL + RLS, anti-phishing, dashboard, API HTTP
-et un cycle SIEM planifié. Chaque module est testable indépendamment.
+Le projet montre comment assembler, avec des outils libres, une chaîne de
+sécurité complète : contrôle d'accès PostgreSQL, TLS, MFA, détection
+d'anomalies, anti-phishing, API HTTP, tableau de bord et journal SIEM
+append-only. Chaque brique est **mise en œuvre puis vérifiée** par des tests,
+pas seulement décrite.
+
+> Projet personnel réalisé dans le cadre de mes études d'ingénieur en
+> cybersécurité. Il sert de vitrine technique et de support de démonstration ;
+> ce n'est pas un produit prêt pour la production.
 
 ---
 
-## 🧱 Architecture en couches
+## Points clés
+
+- **RLS PostgreSQL append-only** : rôles à moindre privilège, écriture et
+  relecture séparées.
+- **TLS `verify-full`** entre Python et PostgreSQL, avec une PKI de
+  démonstration générée localement.
+- **MFA TOTP** pour l'accès administrateur, **JWT** pour l'API.
+- **Détection d'anomalies** : Isolation Forest + playbook SIEM à seuils appris.
+- **Anti-phishing explicable** : TF-IDF + régression logistique, avec les
+  termes qui ont voté le verdict.
+- **Journal SIEM inviolable** : chaîne de hachage SHA-256 dans
+  `security_events`.
+- **API FastAPI** documentée, **dashboard Streamlit**, **CI GitHub Actions**
+  (Linux + Windows, intégration Docker).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    G[Gmail OAuth2<br/>lecture seule] --> P[pipeline.py]
+    S[Logs simulés] --> IF[Isolation Forest]
+    IF --> PB[Playbook SIEM]
+    PB --> DB[(PostgreSQL 17<br/>RLS append-only)]
+    P --> DB
+    E[Emails fictifs] --> PH[Anti-phishing<br/>TF-IDF + régression logistique]
+    PH --> DB
+    DB --> D[Dashboard Streamlit]
+    DB --> R[Rapport NLG<br/>Ollama optionnel]
+    API[FastAPI] --> DB
+    D --> API
+```
 
 | Couche | Module | Rôle |
-|--------|--------|------|
-| Base & RLS | `database/` | Schéma, rôles, politiques RLS (append-only) |
+|---|---|---|
+| Base & RLS | `database/` | Schéma, rôles, politiques RLS, seed, journal |
 | Authentification | `auth/` | MFA TOTP (2ᵉ facteur) |
 | Détection d'anomalies | `ai_modules/` | Isolation Forest + playbook SIEM |
-| Anti-phishing | `email_security/` | Classification SPAM / hameçonnage (+ règles de domaine) |
-| Rapport d'audit | `rapport_ia/` | NLG par règles (ou LLM local Ollama) |
-| API HTTP | `api/` | FastAPI — santé, alertes, journal, verdicts, rapport |
+| Anti-phishing | `email_security/` | Classification SPAM / hameçonnage + règles de domaine |
+| Gmail | `gmail_security_module/` | Pipeline Gmail → journal PostgreSQL |
+| Rapport d'audit | `rapport_ia/` | NLG par règles, ou LLM local Ollama en option |
+| API HTTP | `api/` | FastAPI — santé, alertes, journal, verdicts, rapport, auth |
 | Dashboard | `dashboard/` | Streamlit — consolidation des signaux |
-| Ordonnanceur | `scripts/planificateur.py` | Cycle SIEM quotidien (idempotent) |
-
-> La vue d'ensemble complète, les choix et les limites figent dans
-> [`docs/synthese_fin_projet.md`](docs/synthese_fin_projet.md).
+| Ordonnanceur | `scripts/planificateur.py` | Cycle SIEM quotidien idempotent |
 
 ---
 
-## ⚡ Démarrage rapide
+## Stack
 
-### 1. Base PostgreSQL sécurisée (TLS + RLS)
+| Domaine | Outils |
+|---|---|
+| Langage | Python 3.10+ (testé avec 3.13) |
+| Base | PostgreSQL 17, psycopg2 |
+| Données / ML | pandas, scikit-learn, PyOD, joblib |
+| API | FastAPI, Uvicorn, python-jose, passlib |
+| Interface | Streamlit |
+| Gmail | Google API Python Client, OAuth2 |
+| Conteneurs | Docker, Docker Compose |
+| CI | GitHub Actions (Ubuntu + Windows) |
+| Qualité | pytest, gitleaks |
+
+---
+
+## Sécurité
+
+| Mesure | Mise en œuvre |
+|---|---|
+| Moindre privilège | Rôles `app_admin`, `app_editeur`, `app_lecteur`, `app_observateur` |
+| Journal append-only | `security_events` + politiques RLS ; l'éditeur écrit sans relire |
+| Intégrité | Chaîne de hachage SHA-256 vérifiable (`--verifier-hachage`) |
+| Transport | TLS PostgreSQL `verify-full`, CA locale |
+| Authentification | MFA TOTP pour l'admin, JWT pour l'API |
+| Jetons Gmail | AES-256-GCM avec `SECURISYS_MASTER_KEY`, ou DPAPI sous Windows |
+| Secrets | Variables d'environnement, `.env` ignoré, `gitleaks` en local |
+| Données | Corpus et journaux fictifs, aucune donnée personnelle réelle |
+
+Les secrets ne sont **jamais** versionnés. Voir [`SECURITY.md`](SECURITY.md)
+pour la politique de signalement et la liste des fichiers exclus.
+
+---
+
+## Démarrage rapide
+
+### Prérequis
+
+- Docker + Docker Compose
+- Python 3.10+ (3.13 recommandé)
+- Git Bash ou WSL sous Windows pour `docker/gen_certs.sh`
+
+### 1. Cloner et générer la PKI de démonstration
 
 ```bash
-# 1. Génère la mini-PKI de démonstration (jamais versionnée, git-ignorée)
+git clone <url-du-depot>
+cd securisys-demo
 bash docker/gen_certs.sh
+```
 
-# 2. Monte le conteneur PostgreSQL (schema + access control + RLS)
+### 2. Démarrer PostgreSQL
+
+```bash
 docker compose up -d --wait
 ```
 
-### 2. Dépendances Python
+Le conteneur écoute sur `localhost:55432` et applique automatiquement
+`database/schema.sql` puis `database/access_control.sql`.
+
+### 3. Installer les dépendances Python
 
 ```bash
+python -m venv .venv
+
+# Windows (PowerShell)
+.venv\Scripts\Activate.ps1
+# Linux / macOS
+source .venv/bin/activate
+
 pip install -r requirements.txt -c constraints.txt
 ```
 
-### 3. Rejouer la démonstration de bout en bout
+### 4. Configurer l'environnement
 
 ```bash
-python scripts/rejouer_demo.py --avec-bd --tests   # avec base + suite pytest
+cp .env.example .env
+# Windows PowerShell : Copy-Item .env.example .env
 ```
 
-### 4. Tableau de bord
+Renseigner au minimum les secrets applicatifs dans `.env` :
+
+```bash
+python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+```
+
+Les clés VirusTotal / Safe Browsing sont **optionnelles** pour la démo locale.
+Les tests les simulent.
+
+### 5. Initialiser et rejouer la démonstration
+
+```bash
+python database/seed_data.py --reset
+python scripts/rejouer_demo.py
+```
+
+Avec la base et la suite pytest :
+
+```bash
+python scripts/rejouer_demo.py --avec-bd --tests
+```
+
+### 6. Lancer le dashboard
 
 ```bash
 streamlit run dashboard/app.py
+# ou double-cliquer start_dashboard.bat sous Windows
 ```
 
-### 5. API HTTP
+### 7. Lancer l'API
 
 ```bash
-uvicorn api.app:app --host 0.0.0.0 --port 8443 --reload
+uvicorn api.app:app --host 127.0.0.1 --port 8443
+```
 
-# Endpoints
+Documentation interactive : <http://127.0.0.1:8443/docs>
+
+---
+
+## API HTTP
+
+| Méthode | Route | Usage |
+|---|---|---|
+| GET | `/api/sante` | Santé de l'API et de la base |
+| GET | `/api/alertes` | Alertes SIEM |
+| GET | `/api/journal` | Journal append-only |
+| GET | `/api/integrite` | Vérification de la chaîne de hachage |
+| GET | `/api/comptes` | Comptes / rôles |
+| GET | `/api/verdicts` | Verdicts anti-phishing |
+| GET | `/api/rapport` | Données du rapport d'audit |
+| GET | `/api/summary` | Agrégats pour le dashboard |
+| POST | `/api/auth/token` | Obtention d'un JWT |
+| POST | `/api/auth/verify` | Vérification TOTP |
+| POST | `/api/phishing/classifier` | Classification d'un texte |
+| POST | `/api/phishing/check-url` | Vérification d'une URL |
+| POST | `/api/admin/rotate-key` | Rotation de la clé de chiffrement |
+
+Exemple :
+
+```bash
 curl http://127.0.0.1:8443/api/sante
-curl http://127.0.0.1:8443/api/alertes
-curl http://127.0.0.1:8443/api/journal
-curl http://127.0.0.1:8443/api/verdicts
-curl http://127.0.0.1:8443/api/rapport
-curl http://127.0.0.1:8443/api/integrite
-curl -X POST "http://127.0.0.1:8443/api/auth/verify?code_totp=<6chiffres>"
+curl "http://127.0.0.1:8443/api/verdicts?limite=5"
+```
+
+L'authentification admin combine JWT et code TOTP :
+
+```bash
+python auth/mfa_totp.py --init     # génère le secret + QR
+python auth/mfa_totp.py --guard    # protège l'accès admin
 ```
 
 ---
 
-## 🔐 Sécurité & immuabilité
-
-- **RLS append-only** : `app_editeur` écrit mais ne relit jamais ;
-  `app_observateur` lit (rôle de moindre privilège).
-- **TLS `verify-full`** partout (via `docker/tls/ca.crt`) — les clés privées
-  ne sont **jamais versionnées** (`.gitignore`).
-- **Chaîne de hachage SHA-256** : chaque alerte du journal est liée à la
-  précédente ; `alertes_siem.py --verifier-hachage` détecte toute altération.
-- **Mots de passe** surchargés par variables d'env `SECURISYS_DB_*`
-  (ex. `-c constraints.txt`, `SECURISYS_DB_SSLMODE=verify-full`).
-
-## 🧪 Tests
+## Tests et CI
 
 ```bash
-python -m pytest          # suite non-régression (sans base)
-python scripts/rejouer_demo.py --avec-bd --tests
+python -m pytest
 ```
 
-La CI (`.github/workflows/ci.yml`) exécute : qualité (pytest, rejeu), intégration
-(PostgreSQL + RLS + API smoke), et un cycle planifié.
+État local (octobre 2026) : **181 tests passés, 1 ignoré**, en environ
+1 min 45 s. La suite ne nécessite pas PostgreSQL.
 
-## 📄 Licence
+La CI GitHub Actions (`.github/workflows/ci.yml`) exécute :
 
-Distribué sous **licence MIT** (voir `LICENSE`).
+1. **Qualité** sur Ubuntu et Windows : pytest + rejeu sans base.
+2. **Intégration** sur Linux : PostgreSQL + RLS + smoke test API.
+3. **Cycle planifié** : un cycle SIEM quotidien supplémentaire, journalisé.
+
+---
+
+## Résultats de démonstration
+
+| Indicateur | Valeur | Contexte |
+|---|---|---|
+| Attaques détectées | 26 / 26 | Lot inédit généré par le simulateur |
+| Faux positifs | 0 | Même lot de démonstration |
+| Rappel anti-phishing | 100 % | Corpus synthétique |
+| Accuracy anti-phishing | 1,0 | 680 messages synthétiques |
+
+**Ces chiffres ne constituent pas un benchmark réel.** Le corpus est petit,
+synthétique et les classes sont volontairement séparables. Ils montrent que la
+chaîne fonctionne de bout en bout, pas sa performance sur du trafic de
+production. Les résultats détaillés sont dans
+[`rapport_evaluation_phishing.json`](rapport_evaluation_phishing.json) et
+[`docs/synthese_fin_projet.md`](docs/synthese_fin_projet.md).
+
+---
+
+## Retours d'expérience
+
+Quelques pièges réels rencontrés pendant le développement, documentés dans le
+code et la synthèse :
+
+- **RLS et `INSERT`** : un `INSERT` a aussi besoin du privilège `SELECT` pour
+  être autorisé ; `INSERT ... RETURNING` échoue sans politique de lecture.
+  Le journal est donc écrit sans `RETURNING`, puis relu par le rôle
+  observateur.
+- **Isolation Forest seul est insuffisant** : il détecte les déviations
+  volumétriques mais reste aveugle aux attaques « dans les clous ». Le
+  jumelage avec un playbook à seuils appris corrige cet angle mort.
+- **TLS en conteneur** : permissions `600` sur la clé, chemin de la CA et
+  `verify-full` doivent être testés au redémarrage, pas seulement au build.
+- **Windows / MSYS** : la PKI et l'encodage console demandent des précautions
+  spécifiques ; les scripts les documentent.
+
+---
+
+## Limites connues
+
+- **Données simulées** : les métriques mesurent la capacité de la chaîne, pas
+  sa maturité sur du trafic réel.
+- **Anti-phishing** : pas d'analyse des pièces jointes ni des images ; un
+  hameçonnage sans lien ne repose que sur les mots.
+- **Playbook SIEM** : dépend de la fenêtre de référence ; une dérive lente
+  impose un ré-entraînement.
+- **MFA** : le secret TOTP vit dans un fichier local de démonstration. En
+  production, utiliser un coffre-fort.
+- **Dashboard** : nécessite une base vivante et des données seedées.
+- **Pas de durcissement production** : mots de passe de démo, CORS large,
+  pas de reverse proxy ni de limitation de débit par défaut.
+
+Voir [`SECURITY.md`](SECURITY.md) pour la checklist de durcissement.
+
+---
+
+## Structure du dépôt
+
+```text
+.
+├── api/                    API FastAPI
+├── auth/                   MFA TOTP
+├── ai_modules/             Isolation Forest + playbook SIEM
+├── dashboard/              Dashboard Streamlit
+├── database/               Schéma, RLS, seed, journal, migrations
+├── docker/                 PostgreSQL 17 + PKI de démonstration
+├── docs/                   Synthèse, audit, connexion TLS
+├── email_security/         Anti-phishing et règles de domaine
+├── gmail_security_module/  Pipeline Gmail → journal
+├── rapport_ia/             Rapport NLG / Ollama
+├── scripts/                Rejeu, planificateur, tests manuels
+├── securisys/              Config, JWT, chiffrement des jetons
+├── tests/                  Suite pytest
+├── .github/workflows/      CI GitHub Actions
+├── docker-compose.yml
+├── pyproject.toml
+├── requirements.txt
+├── constraints.txt
+├── SECURITY.md
+└── README.md
+```
+
+---
+
+## Licence
+
+Distribué sous **licence MIT** — voir [`LICENSE`](LICENSE).
+
+Projet personnel : <https://github.com/baccarahmed>

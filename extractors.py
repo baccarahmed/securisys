@@ -7,6 +7,9 @@ Extraiturs pures (pas de I/O, pas de dépendance Streamlit), réutilisables
 par pipeline.py ou tout autre module d'ingestion.
 
 Séparation stricte : calcul pur ↔ effets de bord (journal, DB, API).
+
+Extraction HTML : utilise BeautifulSoup (parseur HTML réel) avec fallback
+sur regex si la dépendance est absente ou si le HTML est mal formé.
 """
 
 from __future__ import annotations
@@ -15,15 +18,75 @@ import re
 from urllib.parse import urlparse, unquote
 
 # ---------------------------------------------------------------------
-# Expressions rationnelles de extraction
+# Détection BeautifulSoup (parseur HTML officiel) avec fallback regex
+# ---------------------------------------------------------------------
+try:
+    from bs4 import BeautifulSoup
+    _BS4_DISPO = True
+except ImportError:  # pragma: no cover - ne doit jamais arriver en prod
+    BeautifulSoup = None
+    _BS4_DISPO = False
+
+# ---------------------------------------------------------------------
+# Expressions rationnelles de fallback (jamais le chemin préféré)
 # ---------------------------------------------------------------------
 
-# URL completes http/https (dans attributs href ou texte courant)
-_URL_HTML_RE = re.compile(r'''(?i)href=["']?\s*["']?([^"'\s>]+)["']?\s*''')
 # URLs en texte brut (commencent par http:// ou https://)
-_URL_TEXT_RE = re.compile(r'(?:https?://)\S+')
-# Liens relatifs commençant par / ou un nom de domaine partiel
-_RELATIVE_LINK_RE = re.compile(r'(?i)["\']?\s*/[\w/\-.~%]+["\']?|["\']?\b(?:www\.)?[\w.\-]+\.[a-z]{2,}[\w/=\-\?%&~]*"?["\']?')
+_URL_TEXT_RE = re.compile(r'(?:https?://)[^\s>"\']+')
+
+# Fallback regex pour href — utilisé SEULEMENT si BS4 indisponible
+_URL_HTML_FALLBACK_RE = re.compile(r'''(?i)href\s*=\s*["']([^"']+)["']''')
+
+# Liens relatifs (chemins /, ./, ../) — complète BS4 pour les fragments hors <a>
+_RELATIVE_LINK_RE = re.compile(r'["\']((?:/|\.\/|\.\.\/)[^"\'\s>]+)["\']')
+
+# ---------------------------------------------------------------------
+# Extracteur : texte visible (hors balises HTML / CSS / JS)
+# ---------------------------------------------------------------------
+
+
+def extraire_texte_visible(html_ou_texte: str) -> str:
+    """
+    (Pure) Extrait le TEXTE VISIBLE d'un contenu HTML :
+      - supprime <script>, <style>, <!-- commentaires -->
+      - supprime toutes les balises HTML
+      - normalise les espaces multiples / retours à la ligne
+
+    Si le contenu n'est PAS du HTML (texte brut avec SEP), retourne tel quel.
+
+    C'est la brique de base pour séparer « features structure HTML » des
+    « features contenu sémantique ».
+    """
+    if not html_ou_texte:
+        return ""
+    # Heuristique : si ça contient <a href= ou <p> ou <div> → HTML probable
+    contient_html = (
+        "<a " in html_ou_texte.lower()
+        or "<p>" in html_ou_texte.lower()
+        or "<div" in html_ou_texte.lower()
+        or "<html" in html_ou_texte.lower()
+        or "<body" in html_ou_texte.lower()
+        or "<br" in html_ou_texte.lower()
+    )
+    if not contient_html:
+        # Texte brut : juste normaliser les espaces
+        return re.sub(r"\s+", " ", html_ou_texte).strip()
+    if _BS4_DISPO:
+        try:
+            soup = BeautifulSoup(html_ou_texte, "lxml")
+            for tag in soup(["script", "style", "noscript", "meta", "link"]):
+                tag.decompose()
+            texte = soup.get_text(separator=" ", strip=True)
+            return re.sub(r"\s+", " ", texte).strip()
+        except Exception:
+            pass
+    # Fallback regex : retirer les balises
+    sans_com = re.sub(r"<!--.*?-->", " ", html_ou_texte, flags=re.S)
+    sans_script = re.sub(r"<script\b.*?</script>", " ", sans_com, flags=re.S | re.I)
+    sans_style = re.sub(r"<style\b.*?</style>", " ", sans_script, flags=re.S | re.I)
+    sans_tags = re.sub(r"<[^>]+>", " ", sans_style)
+    return re.sub(r"\s+", " ", sans_tags).strip()
+
 
 # ---------------------------------------------------------------------
 # Extracteur : liens depuis balisage HTML (balise <a href>)
@@ -32,22 +95,37 @@ _RELATIVE_LINK_RE = re.compile(r'(?i)["\']?\s*/[\w/\-.~%]+["\']?|["\']?\b(?:www\
 
 def liens_depuis_html(texte: str) -> list[str]:
     """
-    (Pure) Extrait toutes les valeurs d'attribut href d'une chaîne de
-    caractères contenant du balisage HTML simple.
+    (Pure) Extrait toutes les valeurs d'attribut href des balises <a>
+    depuis un corps HTML, au moyen d'un VRAI parseur HTML (BeautifulSoup).
 
-    Ne fait que chercher le pattern ``href="...`` ou ``href='...`` ; les
-    URLs contenant des caractères spéciaux sont préservés tels quels.
+    Aucun fragment CSS/HTML n'est récupéré (ex: « color:#06c; » dans un
+    attribut style, texte de commentaire conditionnel).
 
-    Renvoi une liste dépouillée des guillemets entourants.
+    Si BeautifulSoup est indisponible (jamais en environnement normal),
+    fallback sur une regex ciblée pour assurer une dégradation gracieuse.
     """
-    raw = _URL_HTML_RE.findall(texte)
-    nettoyé = []
+    if not texte:
+        return []
+    resultats: list[str] = []
+    if _BS4_DISPO:
+        try:
+            soup = BeautifulSoup(texte, "lxml")
+            for a in soup.find_all("a", href=True):
+                href = a.get("href")
+                if href:
+                    net = str(href).strip().strip('"\'')
+                    if net and net not in resultats:
+                        resultats.append(net)
+            return resultats
+        except Exception:
+            pass
+    # Fallback regex (jamais prioritaire)
+    raw = _URL_HTML_FALLBACK_RE.findall(texte or "")
     for u in raw:
-        # Enlever d'éventuels paramètres de suivi déjà présents mais garder le reste
-        u = u.strip('>\'" ')
-        if u:
-            nettoyé.append(u)
-    return nettoyé
+        u = u.strip().strip('>\'" ')
+        if u and u not in resultats:
+            resultats.append(u)
+    return resultats
 
 
 # ---------------------------------------------------------------------
@@ -57,11 +135,77 @@ def liens_depuis_html(texte: str) -> list[str]:
 
 def urls_texte_brut(texte: str) -> list[str]:
     """
-    (Pure) Trouve les URLs http/https qui apparaissent dans le texte libre
-    (hors balisage HTML). Mode non-exclusif : une même URL trouvée via deux
-    méthodes ne sera doublonnée que par le caller.
+    (Pure) Trouve les URLs http/https qui apparaissent dans le TEXTE LIBRE
+    (c.-à-d. hors balises HTML). Si BeautifulSoup est disponible, on
+    extrait d'abord le texte visible depuis le HTML afin d'éviter que
+    des fragments CSS/JS ou des attributs href encodés polluent la
+    détection.
     """
-    return [u.strip().rstrip(".,;:!)]}>") for u in _URL_TEXT_RE.findall(texte)]
+    if not texte:
+        return []
+    recherche_sur = extraire_texte_visible(texte)
+    return [u.strip().rstrip(".,;:!)]}>\"") for u in _URL_TEXT_RE.findall(recherche_sur)]
+
+
+# ---------------------------------------------------------------------
+# Extracteur : métadonnées structure HTML (features séparées du TF-IDF)
+# ---------------------------------------------------------------------
+
+
+def metadonnees_structure_html(html_ou_texte: str) -> dict:
+    """
+    (Pure) Retourne un dict de FEATURES NUMÉRIQUES décrivant la STRUCTURE
+    HTML d'un email. Ces features NE doivent PAS rentrer dans le TF-IDF
+    (ce qui polluerait le vocabulaire). Elles sont destinées à être
+    concaténées au vecteur TF-IDF ou utilisées par un classifieur séparé.
+
+    Clefs renvoyées :
+      - nb_liens_total       : nombre total de liens <a href>
+      - nb_liens_domaines_diff : nombre de domaines distincts des liens
+      - contient_html        : 1 si balises HTML détectées sinon 0
+      - ratio_texte_vs_html  : len(texte_visible) / max(1, len(brut))
+      - nb_images            : nombre de balises <img>
+      - nb_balises_form      : présence de <form>, <input> (1/0)
+      - urls_avec_ip         : 1 si une IPv4 est détectée dans une URL
+    """
+    brut = html_ou_texte or ""
+    contient_html = int(
+        bool(re.search(r"<\s*(a|p|div|br|html|body|table|img|form)\b", brut, re.I))
+    )
+    liens = liens_depuis_html(brut)
+    domaines = set()
+    for u in liens:
+        try:
+            h = urlparse(u).hostname or ""
+            if h:
+                domaines.add(h.lower().lstrip("www."))
+        except Exception:
+            pass
+    texte_visible = extraire_texte_visible(brut)
+    ratio = len(texte_visible) / max(1, len(brut))
+    nb_img = 0
+    if contient_html and _BS4_DISPO:
+        try:
+            soup = BeautifulSoup(brut, "lxml")
+            nb_img = len(soup.find_all("img"))
+            a_form = int(bool(soup.find_all(["form", "input"])))
+        except Exception:
+            a_form = int(bool(re.search(r"<\s*(form|input)\b", brut, re.I)))
+    else:
+        a_form = int(bool(re.search(r"<\s*(form|input)\b", brut, re.I)))
+    # IPv4 détectée dans le texte
+    urls_texte = urls_texte_brut(brut) + [l for l in liens if l.startswith("http")]
+    re_ipv4 = re.compile(r"http[s]?://(?:\d{1,3}\.){3}\d{1,3}")
+    urls_avec_ip = int(any(re_ipv4.search(u) for u in urls_texte))
+    return {
+        "nb_liens_total": len(liens),
+        "nb_liens_domaines_diff": len(domaines),
+        "contient_html": contient_html,
+        "ratio_texte_vs_html": round(min(1.0, ratio), 3),
+        "nb_images": nb_img,
+        "presence_formulaire": a_form,
+        "urls_avec_ip": urls_avec_ip,
+    }
 
 
 # ---------------------------------------------------------------------
@@ -80,15 +224,16 @@ def tous_les_liens(texte: str) -> list[str]:
     resultats: list[str] = []
 
     for lien in liens_depuis_html(texte):
-        normalisé = lien.strip().rstrip(".,;:!)]}>")
+        normalisé = lien.strip().strip('"').strip("'").rstrip(".,;:!)]}>")
         if lien and normalisé not in seen:
             seen.add(normalisé)
             resultats.append(normalisé)
 
     for lien in urls_texte_brut(texte):
-        if lien and lien not in seen:
-            seen.add(lien)
-            resultats.append(lien)
+        normalisé = nettoyer_url(lien).strip('"').strip("'").rstrip(">")
+        if normalisé and normalisé not in seen:
+            seen.add(normalisé)
+            resultats.append(normalisé)
 
     # Ajout final des liens relatifs repérés via l'expression générale
     for lien in _RELATIVE_LINK_RE.findall(texte):

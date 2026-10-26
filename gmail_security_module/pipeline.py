@@ -21,26 +21,52 @@ from extractors import (tous_les_liens, nettoyer_url, liens_depuis_html,
 from reputation import (url_reputation_virustotal, analyse_corp_phishing)
 from agrégateur import _agreger_verdicts
 
-from phishing_classifier.predict import classe, termes_qui_penchent
-from phishing_classifier import regles_domaines as rd
+from email_security.phishing_classifier.predict import classe, termes_qui_penchent
+from email_security.phishing_classifier import regles_domaines as rd
 
-DB_CONFIG = {
-    "host": os.environ.get("SECURISYS_DB_HOST", "localhost"),
-    "port": int(os.environ.get("SECURISYS_DB_PORT", "55432")),
-    "dbname": os.environ.get("SECURISYS_DB_NAME", "securisys_demo"),
-    "user": os.environ.get("SECURISYS_DB_USER", "app_observateur"),
-    "password": os.environ.get("SECURISYS_DB_PASSWORD", "mdp_observateur_demo"),
-    "sslmode": os.environ.get("SECURISYS_DB_SSLMODE", "verify-full"),
-    "sslrootcert": os.environ.get(
-        "SECURISYS_DB_SSLROOTCERT",
-        RACINE / "docker" / "tls" / "ca.crt",
-    ),
-}
+# === Configuration PostgreSQL centralisée (DRY) ===
+# Anciennement « DB_CONFIG » codé en dur avec mot de passe démo.
+# Maintenant : ``securisys.db_config.configuration()`` (garde anti-défaut
+# inclus + résolution des mots de passe par variables d'env).
+from securisys.db_config import (  # noqa: E402
+    CA_TLS,
+    configuration,
+    connexion_role,
+    _mot_de_passe_role,
+)
+
+
+def db_config_complete(role: str = "app_observateur") -> dict:
+    """Assemble le dict de connexion final {host, port, dbname, user,
+    password, sslmode, sslrootcert} attendu par psycopg2 en un seul
+    endroit, pour tout appelant qui aurait besoin du dict complet."""
+    cfg = configuration()
+    cfg["user"] = role
+    cfg["password"] = _mot_de_passe_role(role)
+    return cfg
+
+# Valeur historique ``DB_CONFIG`` conservée pour la compatibilité avec
+# d'autres modules l'utilisant (lecture seule, rôle observateur).
+DB_CONFIG = db_config_complete("app_observateur")
 
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 
 SEUIL_SUR = 0.70
 SEUIL_DOUBLE = 0.35
+
+
+MODELE_PHISHING = None
+VECTORISEUR_PHISHING = None
+
+
+def _charger_modele_phishing():
+    global MODELE_PHISHING, VECTORISEUR_PHISHING
+    if MODELE_PHISHING is None:
+        import joblib
+        dossier = RACINE / "email_security" / "phishing_classifier"
+        MODELE_PHISHING = joblib.load(dossier / "model.pkl")
+        VECTORISEUR_PHISHING = joblib.load(dossier / "vectorizer.pkl")
+    return MODELE_PHISHING, VECTORISEUR_PHISHING
 
 
 def _calculer_hash_fichier(chemin):
@@ -159,7 +185,8 @@ def analyser_email_depuis_msg(msg, piecesJointes=None):
         verdict = "SAIN"
         top_termes = []
     else:
-        p, verdict, top_termes = classe(texte, None, None)
+        modele, vectoriseur = _charger_modele_phishing()
+        p, verdict, top_termes, _ = classe(texte, modele, vectoriseur)
         signal_rd = rd.analyser(texte)
         marque = signal_rd.get("marque", False)
         verdict = rd.requalifier(verdict, marque)
@@ -215,38 +242,161 @@ def analyser_email_depuis_msg(msg, piecesJointes=None):
     }
 
 
-def _get_gmail_service():
-    from googleapiclient.discovery import build
-    from google_auth_oauthlib.flow import InstalledAppFlow
-    from google.auth.transport.requests import Request
-    from google.oauth2.credentials import Credentials
-    token_path = os.environ.get("GMAIL_TOKEN_PATH", RACINE / ".gmail_token.json")
-    credentials_path = os.environ.get("GMAIL_CREDENTIALS_PATH", RACINE / "gmail_credentials.json")
-    required_scopes = GMAIL_SCOPES
-    creds = None
-    if os.path.exists(token_path):
-        from google.oauth2.credentials import Credentials
-        creds = Credentials.from_authorized_user_file(token_path, required_scopes)
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            from google.auth.transport.requests import Request
-            creds.refresh(Request())
+def _executer_pipeline_simulation(limit=5, max_results=20, piecesJointes=None):
+    """
+    Mode SIMULATION du pipeline Gmail : utilise le corpus CSV local
+    ``emails_2026.csv`` pour reproduire l'analyse anti-phishing sans dépendre
+    de ``googleapiclient`` ni de credentials OAuth2.
+
+    Retourne (count, phishing_count, avg_probability, details) comme
+    le dashboard, et journalise en console.
+    """
+    from email_security.phishing_classifier.predict import (
+        classe,
+        termes_qui_penchent,
+    )
+    import email_security.phishing_classifier.regles_domaines as rd
+    from agrégateur import _agreger_verdicts
+    from extractors import tous_les_liens, nettoyer_url
+
+    modele_path = RACINE / "email_security" / "phishing_classifier" / "model.pkl"
+    vectorizer_path = RACINE / "email_security" / "phishing_classifier" / "vectorizer.pkl"
+    corpus_path = RACINE / "email_security" / "data" / "emails_2026.csv"
+
+    if not (modele_path.exists() and vectorizer_path.exists()):
+        print("[SIMULATION] Modèles anti-phishing absents. Lancez train_model.py.")
+        return {
+            "count": 0, "phishing_count": 0, "avg_probability": 0.0,
+            "details": {}, "simulation": True,
+            "erreur": "Modèles anti-phishing introuvables.",
+        }
+    if not corpus_path.exists():
+        print("[SIMULATION] Corpus démo absent. Lancez simulate_emails.py.")
+        return {
+            "count": 0, "phishing_count": 0, "avg_probability": 0.0,
+            "details": {}, "simulation": True,
+            "erreur": "Corpus emails_2026.csv introuvable.",
+        }
+
+    import joblib
+    modele = joblib.load(str(modele_path))
+    vectoriseur = joblib.load(str(vectorizer_path))
+
+    df_full = pd.read_csv(str(corpus_path), encoding="utf-8")
+    # Échantillonnage stratifié pour garantir une représentation mixte
+    # (sains + phishing) quelle que soit la valeur de `limit`.
+    # Si le corpus est trié (sains en tête), un .head(limit) aurait
+    # retourné 100 % de courriels SAINS → faux négatif lors de la démo.
+    n_total = len(df_full)
+    n_demandé = min(limit, max_results, n_total)
+    if n_demandé <= 0:
+        df = df_full.iloc[0:0]
+    elif "label_phishing" in df_full.columns and n_demandé >= 4 and n_total >= n_demandé:
+        n_phish = max(1, n_demandé // 3)
+        phish = df_full[df_full["label_phishing"] == 1].head(n_phish)
+        sain = df_full[df_full["label_phishing"] == 0].head(n_demandé - len(phish))
+        df = pd.concat([sain, phish], axis=0, ignore_index=True)
+    else:
+        df = df_full.head(n_demandé)
+    details: dict[int, dict] = {}
+
+    for i, row in df.iterrows():
+        texte = ""
+        if "texte" in df.columns:
+            texte = str(row.get("texte", ""))
         else:
-            from google_auth_oauthlib.flow import InstalledAppFlow
-            flow = InstalledAppFlow.from_client_secrets_file(credentials_path, required_scopes)
-            creds = flow.run_local_server(port=0)
-        with open(token_path, "w") as token:
-            token.write(creds.to_json())
-    return build("gmail", "v1", credentials=creds, static_discovery=False)
+            sujet = str(row.get("sujet", ""))
+            corps = str(row.get("corps", ""))
+            texte = f"{sujet} {corps}".strip()
+
+        if texte:
+            p, verdict_txt, top, _ = classe(texte, modele, vectoriseur)
+            signal_rd = rd.analyser(texte)
+            marque = signal_rd.get("marque", False)
+            verdict_txt = rd.requalifier(verdict_txt, marque)
+            agregat = _agreger_verdicts(
+                probabilite=p, signal_domaine_marque=marque,
+                alerte_forest=False, alerte_playbook=False,
+            )
+            liens_bruts = tous_les_liens(texte)
+            liens = [nettoyer_url(l) for l in liens_bruts if l]
+        else:
+            p, verdict_txt, top = 0.0, "SAIN", []
+            signal_rd = {"marque": False, "domaines_suspects": set(), "raisons": []}
+            agregat = _agreger_verdicts(0.0, False, False, False)
+            liens = []
+
+        details[i] = {
+            "sujet": str(row.get("sujet", "")),
+            "expediteur": str(row.get("expediteur", "")),
+            "date_reception": str(row.get("date_envoi", "")),
+            "verdict_texte": verdict_txt,
+            "score_phishing": float(p),
+            "verdict_final": agregat.get("verdict", verdict_txt),
+            "commentaire": agregat.get("commentaire", ""),
+            "termes_votants": top[:5],
+            "liens_detectés": liens,
+            "piecesJointes_analyse": [],
+            "domaines_suspects": list(signal_rd.get("domaines_suspects", set()) or []),
+            "raisons_signal": list(signal_rd.get("raisons", []) or []),
+            "hash_sha256": hashlib.sha256(texte.encode("utf-8")).hexdigest() if texte else "",
+            "date_analyse": datetime.now(timezone.utc).isoformat(),
+        }
+
+    phishing_count = sum(
+        1 for v in details.values()
+        if v.get("verdict_final", "") in ("HAMEÇONNAGE", "SUSPECT")
+    )
+    avg_probability = (
+        sum(v.get("score_phishing", 0.0) for v in details.values()) / len(details)
+        if details else 0.0
+    )
+
+    print("[SIMULATION] {} emails analysés | {} suspect(s) | score moyen={:.1%}".format(
+        len(details), phishing_count, avg_probability,
+    ))
+    for idx, v in details.items():
+        print("  [{:>2}] {:<8} | {:<40} | score={:.2f} | {}".format(
+            idx, v["verdict_final"], v["sujet"][:40], v["score_phishing"], v["expediteur"][:30],
+        ))
+
+    return {
+        "count": len(details),
+        "phishing_count": phishing_count,
+        "avg_probability": avg_probability,
+        "details": details,
+        "simulation": True,
+    }
 
 
-def executer_pipeline(limit=5, max_results=20, piecesJointes=None):
+def executer_pipeline(limit=5, max_results=20, piecesJointes=None, simulate=False):
+    """
+    Point d'entrée principal du pipeline Gmail.
+
+    Si ``simulate=True`` OU si ``googleapiclient`` manque, bascule
+    automatiquement en mode SIMULATION (corpus CSV local) afin de
+    garantir que le workflow de classification est vérifiable sans
+    dépendances Google.
+    """
     import psycopg2
+
+    if simulate:
+        print("🔬 Mode SIMULATION explicitement demandé.")
+        return _executer_pipeline_simulation(limit, max_results, piecesJointes)
+
     try:
-        service = _get_gmail_service()
+        from securisys.auth_gmail import get_gmail_service
+        service = get_gmail_service()
+    except ModuleNotFoundError as exc:
+        if "googleapiclient" in str(exc) or "google_auth" in str(exc) or "google.oauth2" in str(exc):
+            print("⚠️ Module googleapiclient absent — bascule automatique en MODE SIMULATION.")
+            print("   Détail de l'erreur: {}".format(exc))
+            return _executer_pipeline_simulation(limit, max_results, piecesJointes)
+        raise
     except Exception as e:
-        print("Impossible de se connecter à Gmail API: {}".format(e))
-        return 0
+        print("Impossible de se connecter à Gmail API: {} — bascule en MODE SIMULATION.".format(e))
+        return _executer_pipeline_simulation(limit, max_results, piecesJointes)
+
     print("Récupération jusqu'à {} emails...".format(max_results))
     results = service.users().messages().list(userId="me", maxResults=min(limit, max_results)).execute()
     messages = results.get("messages", [])
@@ -258,8 +408,9 @@ def executer_pipeline(limit=5, max_results=20, piecesJointes=None):
         conn.autocommit = False
         cur = conn.cursor()
     except Exception as e:
-        print("Impossible de se connecter à la base de données: {}".format(e))
-        return 0
+        print("Impossible de se connecter à la base de données: {} — poursuite sans stockage.".format(e))
+        conn = None
+        cur = None
     stockés = 0
     for msg in messages:
         try:
@@ -271,31 +422,34 @@ def executer_pipeline(limit=5, max_results=20, piecesJointes=None):
                 "corps": meta.get("corps", ""),
             }
             analyse = analyser_email_depuis_msg(meta, piecesJointes)
-            cur.execute("""INSERT INTO emails_analyses
-                (message_id_gmail, date_reception, expediteur, verdict_texte,
-                score_phishing, verdict_final, commentaire, termes_votants,
-                liens_detectés, domaines_suspects, raisons_signal,
-                hash_sha256, date_analyse, piecesJointes_analyse)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                (msg["id"], meta.get("date_reception"), meta.get("expediteur"),
-                    analyse["verdict_texte"], analyse["score_phishing"],
-                    analyse["verdict_final"], analyse["commentaire"],
-                    json.dumps(analyse.get("termes_votants", [])),
-                    json.dumps(analyse.get("liens_detectés", [])),
-                    json.dumps(analyse.get("domaines_suspects", [])),
-                    json.dumps(analyse.get("raisons_signal", [])),
-                    analyse.get("hash_sha256", ""),
-                    analyse.get("date_analyse"),
-                    json.dumps(analyse.get("piecesJointes_analyse", [])),
-                ))
-            stockés += 1
+            if cur is not None:
+                cur.execute("""INSERT INTO emails_analyses
+                    (message_id_gmail, date_reception, expediteur, verdict_texte,
+                    score_phishing, verdict_final, commentaire, termes_votants,
+                    liens_detectés, domaines_suspects, raisons_signal,
+                    hash_sha256, date_analyse, piecesJointes_analyse)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (msg["id"], meta.get("date_reception"), meta.get("expediteur"),
+                        analyse["verdict_texte"], analyse["score_phishing"],
+                        analyse["verdict_final"], analyse["commentaire"],
+                        json.dumps(analyse.get("termes_votants", [])),
+                        json.dumps(analyse.get("liens_detectés", [])),
+                        json.dumps(list(analyse.get("domaines_suspects", []))),
+                        json.dumps(analyse.get("raisons_signal", [])),
+                        analyse.get("hash_sha256", ""),
+                        analyse.get("date_analyse"),
+                        json.dumps(analyse.get("piecesJointes_analyse", [])),
+                    ))
+                stockés += 1
         except Exception as e:
-            print("Erreur sur email {}: {}".format(msg["id"], e))
-            conn.rollback()
+            print("Erreur sur email {}: {}".format(msg.get("id", "?"), e))
+            if conn is not None:
+                conn.rollback()
             continue
-    conn.commit()
-    cur.close()
-    conn.close()
+    if conn is not None:
+        conn.commit()
+        cur.close()
+        conn.close()
     print("Pipeline terminé : {} emails analysés et stockés en base.".format(stockés))
     return stockés
 
@@ -306,11 +460,13 @@ def main():
     parser.add_argument("--limit", type=int, default=5, help="Nombre maximal d'emails à analyser")
     parser.add_argument("--max", type=int, default=20, help="Limite supérieure du API Gmail")
     parser.add_argument("--piecesJointes", nargs="+", default=[], help="Chemins de pièces jointes à analyser")
-    parser.add_argument("--test", action="store_true", help="Mode test : utilise données locales")
+    parser.add_argument("--test", action="store_true", help="Mode test : utilise données locales (basique)")
+    parser.add_argument("--simulate", action="store_true",
+                        help="Mode SIMULATION complet : reproduit l'analyse anti-phishing "
+                             "sur le corpus CSV local SANS dépendre de googleapiclient ni OAuth2.")
     args = parser.parse_args()
     if args.test:
         print("Mode test : utilisation de données locales...")
-        import pandas as pd
         data_path = RACINE / "email_security" / "data" / "emails_2026.csv"
         if data_path.exists():
             df = pd.read_csv(data_path)
@@ -320,8 +476,22 @@ def main():
         else:
             print("Aucun fichier de données existant trouvé.")
     else:
-        stockés = executer_pipeline(limit=args.limit, max_results=args.max, piecesJointes=args.piecesJointes)
-        print("\nPipeline terminé : {} emails analysés et stockés.".format(stockés))
+        resultat = executer_pipeline(
+            limit=args.limit,
+            max_results=args.max,
+            piecesJointes=args.piecesJointes,
+            simulate=args.simulate,
+        )
+        if isinstance(resultat, dict):
+            print("\n[RÉSUMÉ SIMULATION] count={} | phishing={} | score_moyen={:.1%}".format(
+                resultat.get("count", 0),
+                resultat.get("phishing_count", 0),
+                resultat.get("avg_probability", 0.0),
+            ))
+            if resultat.get("erreur"):
+                print("[ERREUR SIMULATION] {}".format(resultat["erreur"]))
+        else:
+            print("\nPipeline terminé : {} emails analysés et stockés.".format(resultat))
 
 
 if __name__ == "__main__":

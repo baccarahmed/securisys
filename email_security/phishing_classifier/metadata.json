@@ -1,0 +1,25 @@
+{
+  "modele_version": "2.1-sep2026",
+  "features_structure": {
+    "nb_liens_total": 0.109,
+    "nb_liens_domaines_diff": 0.109,
+    "contient_html": 0.109,
+    "ratio_texte_vs_html": 0.977,
+    "nb_images": 0.0,
+    "presence_formulaire": 0.0,
+    "urls_avec_ip": 0.0
+  },
+  "features_structure_keys": [
+    "nb_liens_total",
+    "nb_liens_domaines_diff",
+    "contient_html",
+    "ratio_texte_vs_html",
+    "nb_images",
+    "presence_formulaire",
+    "urls_avec_ip"
+  ],
+  "taille_corpus": 680,
+  "sains": 500,
+  "phish": 180,
+  "remarque": "Les features structure HTML sont séparées ; le classifieur final n'utilise que le TF-IDF du texte visible pour garantir l'interprétabilité terme-à-terme GDPR Art.22."
+}

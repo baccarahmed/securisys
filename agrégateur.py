@@ -34,27 +34,23 @@ def _agreger_verdicts(
     signal_domaine_marque: bool,
     alerte_forest: bool = False,
     alerte_playbook: bool = False,
+    gsb_menace: bool | None = None,
+    vt_malveillant: bool | None = None,
 ) -> dict[str, str]:
     """
-    Détermine le verdict final à partir de trois signaux indépendants.
+    Détermine le verdict final à partir de cinq signaux indépendants.
 
-    Règles de priorité (ordre décroissant) :
+    Cascade de décision (ordre de priorité DÉCROISSANT, jamais de baisse) :
+      1. Modèle probabiliste ML            → verdict initial (SAIN/SUSPECT/HAMEÇONNAGE)
+      2. Règles de domaine (marque)        → ESCALADE SAIN → SUSPECT seulement
+      3. Complément SIEM (forest/playbook) → renforcement via commentaire
+      4. Google Safe Browsing v5           → ESCALADE : SAIN→SUSPECT, SUSPECT→HAMEÇONNAGE
+      5. VirusTotal (URL/file/IP scan)    → ESCALADE : SAIN→SUSPECT, SUSPECT→HAMEÇONNAGE
 
-    1. Modèle probabiliste (TF-IDF + logit) :
-       - prob >= 0.70 -> HAMEÇONNAGE
-       - prob <= 0.35 -> SAIN
-       - sinon -> SUSPECT (zone grise).
-
-    2. Signal domaine (regles_domaines.analyse) :
-       - Si verdict actuel = SAIN et signal domaine = True -> SUSPECT
-         (jamais dégradation vers HAMEÇONNAGE).
-       - Si verdict actuel = HAMEÇONNAGE et signal domaine = True -> reste HAMEÇONNAGE
-         (le signal domaine ne fait que renforcer).
-
-    3. Complément SIEM (Isolation Forest + playbook) :
-       - Si forêt signalée + playbook signalé -> renforcement du verdict existant.
-       - Si seulement un des deux -> mentionné dans le commentaire, verdict
-         inchangé.
+    Les nouveaux signaux (GSB / VT) ne peuvent que FAIRE MONTER un verdict.
+    Ils n'en font JAMAIS descendre (HAMEÇONNAGE → SUSPECT → SAIN interdit).
+    Si `None` ou `False`, le signal est considéré "non déterminant" et le
+    verdict en cours est conservé tel quel.
 
     Parameters
     ----------
@@ -66,6 +62,12 @@ def _agreger_verdicts(
         True si Isolation Forest a déclenché (défaut False).
     alerte_playbook : bool, optionnel
         True si playbook SIEM a déclenché (défaut False).
+    gsb_menace : bool | None, optionnel
+        True si Google Safe Browsing a listé AU MOINS une URL du message.
+        None = non vérifié (équivaut à "pas de signal" → pas d'escalade).
+    vt_malveillant : bool | None, optionnel
+        True si VirusTotal classe AU MOINS une URL / IP du message comme
+        malveillante (selon seuil VT). None = non vérifié.
 
     Returns
     -------
@@ -111,6 +113,34 @@ def _agreger_verdicts(
         commentaire = "renforcement SIEM {}".format(", ".join(commentaire_parts))
     else:
         commentaire = " ; ".join(commentaire_parts) if commentaire_parts else "aucun signal secondaire"
+
+    # =====================================================================
+    # [NEW 2026-09] Cascade VÉRIFICATIONS EXTERNES — ESCALADE UNIQUEMENT
+    # Règle d'or : on ne fait MONTER que les verdicts, on ne BAISSE JAMAIS.
+    # Ordre : Google Safe Browsing d'abord, puis VirusTotal pour renforcer.
+    # =====================================================================
+    signaux_externes: list[str] = []
+    if gsb_menace is True:
+        signaux_externes.append("Google Safe Browsing = MENACE")
+        if verdict == "SAIN":
+            verdict = "SUSPECT"
+        elif verdict == "SUSPECT":
+            verdict = "HAMEÇONNAGE"
+        # si HAMEÇONNAGE → pas de changement (juste renforcement commentaire)
+
+    if vt_malveillant is True:
+        signaux_externes.append("VirusTotal = MALVEILLANT")
+        if verdict == "SAIN":
+            verdict = "SUSPECT"
+        elif verdict == "SUSPECT":
+            verdict = "HAMEÇONNAGE"
+        # si HAMEÇONNAGE → inchangé
+
+    if signaux_externes:
+        if commentaire and commentaire != "aucun signal secondaire":
+            commentaire = commentaire + " | " + " + ".join(signaux_externes)
+        else:
+            commentaire = " + ".join(signaux_externes)
 
     return {"verdict": verdict, "commentaire": commentaire}
 
