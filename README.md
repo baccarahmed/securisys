@@ -237,14 +237,16 @@ La CI GitHub Actions (`.github/workflows/ci.yml`) exécute :
 | Indicateur | Valeur | Contexte |
 |---|---|---|
 | Attaques détectées | 26 / 26 | Lot inédit généré par le simulateur |
-| Faux positifs | 0 | Même lot de démonstration |
+| Faux positifs (anomalies) | 0 | Même lot de démonstration |
 | Rappel anti-phishing | 100 % | Corpus synthétique |
+| Précision anti-phishing (seuil 0,5) | 100 % | 500 messages sains |
 | Accuracy anti-phishing | 1,0 | 680 messages synthétiques |
 
-**Ces chiffres ne constituent pas un benchmark réel.** Le corpus est petit,
-synthétique et les classes sont volontairement séparables. Ils montrent que la
-chaîne fonctionne de bout en bout, pas sa performance sur du trafic de
-production. Les résultats détaillés sont dans
+À seuil 0,35, quatre faux positifs apparaissent (`fp=4`) : le seuil 0,5 est
+celui utilisé par défaut. **Ces chiffres ne constituent pas un benchmark
+réel.** Le corpus est petit, synthétique et les classes sont volontairement
+séparables. Ils montrent que la chaîne fonctionne de bout en bout, pas sa
+performance sur du trafic de production. Les résultats détaillés sont dans
 [`rapport_evaluation_phishing.json`](rapport_evaluation_phishing.json) et
 [`docs/synthese_fin_projet.md`](docs/synthese_fin_projet.md).
 
