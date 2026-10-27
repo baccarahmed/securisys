@@ -247,8 +247,8 @@ def generer(avertissement_label: int, exp: str) -> tuple[str, str, str, str]:
 
 def parser() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[2])
-    p.add_argument("--legitimes", type=int, default=420,
-                   help="Nombre de courriels légitimes (défaut : 420).")
+    p.add_argument("--legitimes", type=int, default=500,
+                   help="Nombre de courriels légitimes (défaut : 500).")
     p.add_argument("--phishing", type=int, default=180,
                    help="Nombre de courriels de hameçonnage (défaut : 180).")
     p.add_argument("--seed", type=int, default=42,
