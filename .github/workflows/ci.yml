@@ -56,6 +56,8 @@ jobs:
       - name: Générer les artefacts requis par les tests
         run: python scripts/rejouer_demo.py
       - name: Rejeu complet AVEC base (seed + journal RLS + contrôle)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         run: python scripts/rejouer_demo.py --avec-bd
       - name: Lecture SIEM par l'observateur (moindre privilège)
         run: python database/lecture_siem.py --comptes
