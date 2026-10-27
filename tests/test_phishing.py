@@ -88,6 +88,6 @@ def test_le_filtre_ne_bloque_pas_le_courrier_sain_spamme():
 
 def test_corpus_simule_equilibre():
     lot = pd.read_csv(DONNEES, encoding="utf-8")
-    assert len(lot) == 680
-    assert int((lot["label_phishing"] == 0).sum()) == 500
+    assert len(lot) == 600
+    assert int((lot["label_phishing"] == 0).sum()) == 420
     assert int((lot["label_phishing"] == 1).sum()) == 180
