@@ -60,8 +60,12 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: python scripts/rejouer_demo.py --avec-bd
       - name: Lecture SIEM par l'observateur (moindre privilège)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         run: python database/lecture_siem.py --comptes
       - name: Smoke test API HTTP (FastAPI)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         run: |
           uvicorn api.app:app --host 127.0.0.1 --port 8443 &
           sleep 4
