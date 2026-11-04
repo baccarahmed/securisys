@@ -86,6 +86,8 @@ jobs:
           python-version: "3.13"
       - name: Dépendances
         run: pip install -r requirements.txt -c constraints.txt
+      - name: Générer les artefacts requis par le cycle
+        run: python scripts/rejouer_demo.py
       - name: Rejouer un cycle planifiée (seed fixe, journalisé)
         env:
           PYTHONPATH: ${{ github.workspace }}
