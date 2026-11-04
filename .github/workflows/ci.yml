@@ -70,7 +70,10 @@ jobs:
           uvicorn api.app:app --host 127.0.0.1 --port 8443 &
           sleep 4
           curl -sf http://127.0.0.1:8443/api/sante | python -m json.tool
-          curl -sf http://127.0.0.1:8443/api/verdicts?limite=1 | python -m json.tool
+          TOKEN=$(curl -sf -X POST http://127.0.0.1:8443/api/auth/token \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"admin_demo","password":"admin_soc_demo_2026"}' | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+          curl -sf -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8443/api/verdicts?limite=1 | python -m json.tool
 
   planifie:
     name: Cycle quotidien (inférence seule)
