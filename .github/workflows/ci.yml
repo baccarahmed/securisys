@@ -87,4 +87,6 @@ jobs:
       - name: Dépendances
         run: pip install -r requirements.txt -c constraints.txt
       - name: Rejouer un cycle planifiée (seed fixe, journalisé)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         run: python scripts/planificateur.py --seed 243
