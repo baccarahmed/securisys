@@ -86,6 +86,10 @@ jobs:
           python-version: "3.13"
       - name: Dépendances
         run: pip install -r requirements.txt -c constraints.txt
+      - name: Générer la PKI TLS de démonstration
+        run: bash docker/gen_certs.sh
+      - name: Base PostgreSQL (conteneur de la démo)
+        run: docker compose up -d --wait
       - name: Générer les artefacts requis par le cycle
         run: python scripts/rejouer_demo.py
       - name: Rejouer un cycle planifiée (seed fixe, journalisé)
