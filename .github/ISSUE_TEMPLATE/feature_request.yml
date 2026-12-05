@@ -1,0 +1,37 @@
+name: ✨ Proposition d'amélioration
+description: Suggérez une nouvelle fonctionnalité ou une amélioration pour Securisys.
+title: "[FEATURE] "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Votre idée est la bienvenue ! Décrivez clairement le besoin et la valeur ajoutée.
+  - type: textarea
+    id: probleme
+    attributes:
+      label: Problème à résoudre
+      description: Quel problème cette amélioration résout-elle ?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution proposée
+      description: Décrivez la solution que vous imaginez.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives envisagées
+      description: Avez-vous considéré d'autres approches ?
+    validations:
+      required: false
+  - type: textarea
+    id: contexte
+    attributes:
+      label: Contexte supplémentaire
+      description: Tout autre élément utile (captures, liens, références).
+    validations:
+      required: false

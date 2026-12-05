@@ -34,7 +34,7 @@ vérifiée**, pas simplement décrite.
 ## 2. Architecture
 
 ```
-securisys-demo/
+securisys/
 ├── docker-compose.yml            Contexte PostgreSQL 17 + init + TLS
 ├── database/                     Phase 1 : RLS, seed, TLS, journal
 │   ├── alertes_siem.py           Bouclage : anomalies détectées → journal RLS

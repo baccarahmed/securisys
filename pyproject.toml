@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "securisys-demo"
+name = "securisys"
 version = "1.0.0"
 description = "Plateforme de sécurisation d'entreprise — prototype libre, données 100 % fictives, tout en français."
 readme = "README.md"

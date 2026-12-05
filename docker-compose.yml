@@ -1,13 +1,14 @@
 ﻿# =====================================================================
 # docker-compose.yml — Plateforme de sécurisation d'entreprise (Prototype)
 # ---------------------------------------------------------------------
-# Lance la base PostgreSQL du prototype avec un INIT AUTOMATIQUE :
-#   1. database/schema.sql            (création des tables)
-#   2. database/access_control.sql    (rôles + politiques RLS)
-# via le script docker/initdb/00-init.sh (ordre explicite).
+# Lance la pile complète :
+#   1. db          — PostgreSQL 17 (schema + access_control auto-appliqués)
+#   2. api         — FastAPI (uvicorn, port 8000 interne)
+#   3. streamlit   — Tableau de bord (port 8501 interne)
+#   4. nginx       — Reverse proxy TLS (ports 80/443)
 #
-# Démarrage :   docker compose up -d db
-# Journal :     docker compose logs -f db
+# Démarrage :   docker compose up -d
+# Journal :     docker compose logs -f
 # Arrêt :       docker compose down          (conserve le volume de données)
 # Nettoyage :   docker compose down -v       (supprime les données)
 #
@@ -16,9 +17,8 @@
 #
 # SÉCURITÉ TLS : la mini-PKI (docker/tls) est générée par
 #   bash docker/gen_certs.sh
-# puis EMBARQUÉE dans l'image de démo par le Dockerfile (avec les bons
-# droits 0600). Les clés privées (ca.key, server.key) ne sont jamais
-# versionnées (exclues par .gitignore).
+# Les certificats Nginx (nginx.crt / nginx.key) doivent être générés
+# localement (voir docs/stage/DEPLOYMENT.md).
 # =====================================================================
 
 services:
@@ -55,6 +55,59 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    container_name: securisys_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      SECURISYS_DB_HOST: db
+      SECURISYS_DB_PORT: 5432
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./database:/db-scripts:ro
+
+  streamlit:
+    build:
+      context: .
+      dockerfile: docker/streamlit/Dockerfile
+    container_name: securisys_dashboard
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      SECURISYS_API_URL: http://api:8000
+    ports:
+      - "8501:8501"
+
+  nginx:
+    build:
+      context: ./docker/nginx
+      dockerfile: Dockerfile
+    container_name: securisys_nginx
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+      streamlit:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx:/etc/nginx/conf.d:ro
+      - ./docker/nginx/tls:/etc/nginx/tls:ro
 
 volumes:
   db_data:

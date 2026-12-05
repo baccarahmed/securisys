@@ -80,7 +80,7 @@ def verifier_urls(
     types_menace = types_menace or _TYPES_MENACE_DEFAUT
     payload = {
         "client": {
-            "clientId": "securisys-demo",
+            "clientId": "securisys",
             "clientVersion": "1.0.0",
         },
         "threatInfo": {

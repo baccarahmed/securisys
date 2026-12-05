@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📧 Contacter le mainteneur
+    url: https://github.com/baccarahmed/securisys/issues/new/choose
+    about: Ouvrez une issue pour toute question sur le projet Securisys.
+  - name: 🔐 Signaler une vulnérabilité
+    url: https://github.com/baccarahmed/securisys/security/advisories/new
+    about: Utilisez les Security Advisories GitHub pour tout problème de sécurité.

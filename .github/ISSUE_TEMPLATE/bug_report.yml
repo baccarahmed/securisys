@@ -1,0 +1,66 @@
+name: 🐛 Rapport de bug
+description: Signalez un comportement incorrect ou une erreur dans Securisys.
+title: "[BUG] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de signaler ce bug ! Avant d'ouvrir une issue, vérifiez qu'elle n'existe pas déjà.
+  - type: input
+    id: version
+    attributes:
+      label: Version du projet
+      description: Quelle version ou quel commit utilisez-vous ?
+      placeholder: ex: master, v1.0.0, commit a56e7cd
+    validations:
+      required: true
+  - type: input
+    id: environnement
+    attributes:
+      label: Environnement
+      description: OS, version de Python, Docker
+      placeholder: ex: Windows 11, Python 3.13, Docker Desktop 4.x
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du bug
+      description: Décrivez clairement ce qui se passe.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Étapes de reproduction
+      description: |
+        1. Allez sur '...'
+        2. Cliquez sur '....'
+        3. Scrollez jusqu'à '....'
+        4. Observez l'erreur
+    validations:
+      required: true
+  - type: textarea
+    id: comportement_attendu
+    attributes:
+      label: Comportement attendu
+      description: Décrivez ce qui devrait se passer.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / captures d'écran
+      description: Collez ici les messages d'erreur ou ajoutez des captures.
+    validations:
+      required: false
+  - type: checkboxes
+    id: securite
+    attributes:
+      label: Sécurité
+      options:
+        - label: Ce bug concerne une vulnérabilité de sécurité
+          description: Si oui, n'utilisez pas ce formulaire. Utilisez les Security Advisories GitHub privés.
+    validations:
+      required: false

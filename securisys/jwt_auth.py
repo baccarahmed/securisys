@@ -38,7 +38,7 @@ JWT_SECRET = os.environ.get(
     "dev-only-change-me-in-prod!!",
 )
 JWT_ALGORITHM = "HS256"
-JWT_ISSUER = "securisys-demo"
+JWT_ISSUER = "securisys"
 JWT_TOKEN_EXPIRE_MINUTES = int(os.environ.get("SECURISYS_JWT_TTL_MIN", "60"))
 
 AUTH_OPTIONAL_ENVVAR = "SECURISYS_AUTH_OPTIONAL"

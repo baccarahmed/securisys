@@ -24,11 +24,13 @@ secrets/
 
 # Clés privées / certificats de la PKI de démo — à ne JAMAIS versionner
 docker/tls/*.key
+docker/tls/*.crt
 docker/tls/*.srl
 docker/tls/*.csr
 docker/tls/extensions.cnf
 *.key
 *.pem
+*.crt
 *.srl
 *.csr
 

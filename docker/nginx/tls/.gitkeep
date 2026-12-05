@@ -1,0 +1,5 @@
+# Dossier pour les certificats TLS Nginx
+# Générer localement (voir docs/stage/DEPLOYMENT.md) :
+#   openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+#     -keyout docker/nginx/tls/nginx.key -out docker/nginx/tls/nginx.crt
+# Ces fichiers NE DOIVENT PAS être versionnés.

@@ -2,7 +2,7 @@ r"""tests/test_extractors.py — Unité : extracteurs de liens
 ================================================================
 Exécutez : `python -m pytest tests/test_extractors.py -q`
 Tests pures, pas d'I/O, pas de réseau.
-Doit être lancé avec : set PYTHONPATH=C:\Users\bacca\Desktop\projects\securisys-demo
+Doit être lancé avec : set PYTHONPATH=C:\Users\bacca\Desktop\projects\securisys
   python -m pytest tests/test_extractors.py -q
 """
 

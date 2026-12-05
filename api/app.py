@@ -276,20 +276,73 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# CORS durci : tout (« * ») reste laissé pour une démo réseau local mais
-# on interdit les credentials partagés, on réduit les méthodes autorisées
-# à GET + POST uniquement, et on ne permute pas les headers « sensibles ».
+# CORS durci : par défaut, seules les origines du dashboard local sont
+# autorisées. L'origine « * » n'est acceptée que si la variable
+# SECURISYS_CORS_ORIGINS est explicitement positionnée à "*".
 _AUTH_HEADERS = ["Authorization", "Content-Type", "Accept", "X-Correlation-ID"]
+_default_cors_origins = ["http://localhost:8501", "http://127.0.0.1:8501"]
+_cors_env = os.environ.get("SECURISYS_CORS_ORIGINS")
+if _cors_env is not None:
+    _cors_origins = [o.strip() for o in _cors_env.split(",") if o.strip()]
+else:
+    _cors_origins = _default_cors_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.environ.get("SECURISYS_CORS_ORIGINS", "*").split(",")
-    if os.environ.get("SECURISYS_CORS_ORIGINS")
-    else ["*"],
+    allow_origins=_cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=_AUTH_HEADERS,
     expose_headers=["X-Request-ID"],
 )
+
+# =====================================================================
+#  Rate limiting basique (fenêtre glissante, mémoire vive)
+# =====================================================================
+import time as _time
+from collections import defaultdict as _defaultdict
+from fastapi import Request as _Request
+from starlette.responses import JSONResponse as _JSONResponse
+
+_RATE_LIMIT_REQUESTS = int(os.environ.get("SECURISYS_RATE_LIMIT_REQUESTS", "60"))
+_RATE_LIMIT_WINDOW = int(os.environ.get("SECURISYS_RATE_LIMIT_WINDOW", "60"))
+# Endpoints sensibles : limite plus stricte
+_SENSITIVE_PATHS = {"/api/auth/token", "/api/phishing/classifier"}
+_SENSITIVE_LIMIT = int(os.environ.get("SECURISYS_RATE_LIMIT_SENSITIVE", "10"))
+
+_client_hits: dict[str, list[float]] = _defaultdict(list)
+
+
+def _client_ip(request: _Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _clean_hits(ip: str, now: float) -> None:
+    window_start = now - _RATE_LIMIT_WINDOW
+    _client_hits[ip] = [t for t in _client_hits[ip] if t > window_start]
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: _Request, call_next):
+    ip = _client_ip(request)
+    now = _time.time()
+    _clean_hits(ip, now)
+
+    limit = _SENSITIVE_LIMIT if request.url.path in _SENSITIVE_PATHS else _RATE_LIMIT_REQUESTS
+
+    if len(_client_hits[ip]) >= limit:
+        return _JSONResponse(
+            status_code=429,
+            content={"detail": "Trop de requêtes. Veuillez réessayer plus tard."},
+            headers={"Retry-After": str(_RATE_LIMIT_WINDOW)},
+        )
+
+    _client_hits[ip].append(now)
+    response = await call_next(request)
+    return response
 
 
 # =====================================================================

@@ -1,0 +1,32 @@
+# CODEOWNERS — Securisys
+# Désigne les personnes responsables de la révision de chaque partie du projet.
+
+# Documentation et governance
+/docs/                          @baccarahmed
+CODE_OF_CONDUCT.md              @baccarahmed
+CONTRIBUTING.md                 @baccarahmed
+SECURITY.md                     @baccarahmed
+
+# Code source
+/api/                           @baccarahmed
+/auth/                          @baccarahmed
+/ai_modules/                    @baccarahmed
+/email_security/                @baccarahmed
+/gmail_security_module/         @baccarahmed
+/rapport_ia/                    @baccarahmed
+/securisys/                     @baccarahmed
+/scripts/                       @baccarahmed
+
+# Base de données et sécurité
+/database/                      @baccarahmed
+/docker/                        @baccarahmed
+
+# Tests
+/tests/                         @baccarahmed
+
+# Fichiers de configuration racine
+.github/                        @baccarahmed
+Makefile                        @baccarahmed
+pyproject.toml                  @baccarahmed
+requirements.txt                @baccarahmed
+constraints.txt                 @baccarahmed

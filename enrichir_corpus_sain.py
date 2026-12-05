@@ -62,12 +62,12 @@ MODELES = [
     {
         "expediteur": "noreply@github.com",
         "destinataire": "dev@entreprise-demo.fr",
-        "sujet": "[securisys-demo] Nouvelle Pull Request #42 ouverte",
+        "sujet": "[securisys] Nouvelle Pull Request #42 ouverte",
         "corps": (
             "Bonjour Hugo,"
-            "SEP @jdoe a ouvert une nouvelle pull request sur le dépôt securisys-demo :"
+            "SEP @jdoe a ouvert une nouvelle pull request sur le dépôt securisys :"
             '" Refactor JWT: enable verify_iss=True + jti anti-replay cache Redis ". '
-            'Voir les changements : <a href="https://github.com/entreprise-demo/securisys-demo/pull/42">GitHub PR#42</a>.'
+            'Voir les changements : <a href="https://github.com/baccarahmed/securisys/pull/42">GitHub PR#42</a>.'
             "Vous avez 3 fichiers modifiés, 142 additions, 8 suppressions. Merci de review avant "
             "mercredi prochain pour la livraison release 2.1. Paiement facture GitHub Entreprise "
             "disponible sur votre compte administrateur."

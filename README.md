@@ -1,17 +1,22 @@
-# Securisys-Demo
+# 🛡️ Securisys
 
-**Prototype pédagogique de plateforme de sécurisation d'entreprise** — code et
-documentation en français, données **100 % fictives**.
+**Plateforme de sécurisation d'entreprise** — détection d'anomalies, anti-phishing explicable, journal SIEM inviolable, contrôle d'accès RLS et MFA TOTP. Données **100 % fictives**.
 
-Le projet montre comment assembler, avec des outils libres, une chaîne de
-sécurité complète : contrôle d'accès PostgreSQL, TLS, MFA, détection
-d'anomalies, anti-phishing, API HTTP, tableau de bord et journal SIEM
-append-only. Chaque brique est **mise en œuvre puis vérifiée** par des tests,
-pas seulement décrite.
+[![CI Quality](https://img.shields.io/github/actions/workflow/status/baccarahmed/securisys/.github/workflows/ci.yml?label=CI%20Quality&branch=master)](https://github.com/baccarahmed/securisys/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://python.org)
+[![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-blue.svg)](https://postgresql.org)
+[![Security: gitleaks](https://img.shields.io/badge/Security-gitleaks-green.svg)](SECURITY.md)
+[![Stage Ingénieur](https://img.shields.io/badge/Stage-Ingénieur-6%20semaines-or.svg)](docs/stage/)
 
-> Projet personnel réalisé dans le cadre de mes études d'ingénieur en
-> cybersécurité. Il sert de vitrine technique et de support de démonstration ;
-> ce n'est pas un produit prêt pour la production.
+> **Projet de stage d'ingénieur — Cybersécurité**  
+> Réalisé par **Baccar Ahmed** sous l'encadrement de **Aziza Zride**  
+> Période : 23/06/2026 → 11/08/2026 (6 semaines)  
+> Dépôt : <https://github.com/baccarahmed/securisys>
+
+Securisys montre comment assembler, avec des outils libres, une chaîne de sécurité complète : contrôle d'accès PostgreSQL (RLS), TLS `verify-full`, MFA TOTP, détection d'anomalies (Isolation Forest + playbook SIEM), anti-phishing explicable (TF-IDF + régression logistique), API FastAPI, dashboard Streamlit et journal SIEM append-only (chaîne de hachage SHA-256). Chaque brique est mise en œuvre et vérifiée par des tests automatisés (181 tests).
+
+> ⚠️ Prototype pédagogique réalisé dans le cadre d'études d'ingénieur en cybersécurité. Données fictives uniquement — ce n'est pas un produit prêt pour la production.
 
 ---
 
@@ -109,7 +114,7 @@ pour la politique de signalement et la liste des fichiers exclus.
 
 ```bash
 git clone <url-du-depot>
-cd securisys-demo
+cd securisys
 bash docker/gen_certs.sh
 ```
 
@@ -321,4 +326,16 @@ Voir [`SECURITY.md`](SECURITY.md) pour la checklist de durcissement.
 
 Distribué sous **licence MIT** — voir [`LICENSE`](LICENSE).
 
-Projet personnel : <https://github.com/baccarahmed>
+## Informations de stage
+
+| Élément | Détail |
+|---------|--------|
+| **Étudiant** | Baccar Ahmed |
+| **Encadrant entreprise** | Aziza Zride |
+| **Période** | Du 23/06/2026 au 11/08/2026 |
+| **Durée** | 6 semaines |
+| **Dépôt GitHub** | <https://github.com/baccarahmed/securisys> |
+
+---
+
+Projet de stage d'ingénieur en cybersécurité · <https://github.com/baccarahmed/securisys>
