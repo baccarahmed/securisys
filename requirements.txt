@@ -49,5 +49,5 @@ passlib[bcrypt]>=1.7
 pytest>=8
 
 # --- HTML parsing (Sept 2026) ---
-beautifulsoup4>=4.12
+beautifulsoup4>=4.15.0
 lxml>=5.0
