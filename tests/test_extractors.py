@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 # Les imports fonctionnent grâce à pytest.ini pythonpath
-from securisys_demo.extractors import (
+from extractors import (
     liens_depuis_html,
     urls_texte_brut,
     tous_les_liens,

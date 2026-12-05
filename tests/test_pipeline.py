@@ -153,5 +153,5 @@ def test_agreger_verdicts_suspect():
 # ---------------------------------------------------------
 def test_pipeline_chargement():
     """Vérifie que le pipeline et les modules associés se chargent."""
-    import securisys_demo  # noqa: F401
+    import pipeline_mod  # noqa: F401
     assert True

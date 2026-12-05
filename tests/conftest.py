@@ -25,6 +25,19 @@ _RACINE = Path(__file__).resolve().parent
 if str(_RACINE) not in sys.path:
     sys.path.insert(0, str(_RACINE))
 
+# Ajouter les sous-répertoires contenant des modules importés par les tests
+# (aucun __init__.py dans ces dossiers, donc ce ne sont pas des packages)
+for _sous_dir in (
+    "ai_modules/anomaly_detection",
+    "database",
+    "dashboard",
+    "email_security/phishing_classifier",
+    "rapport_ia",
+):
+    _chemin = str(_RACINE / _sous_dir)
+    if _chemin not in sys.path:
+        sys.path.insert(0, _chemin)
+
 # ----------------------------------------------------------------------
 # Activation explicite du mode auth-optionnel pour les tests
 # ----------------------------------------------------------------------
